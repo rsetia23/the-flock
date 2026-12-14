@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HILL_BUCKETS, startOfGameDate } from "@/lib/game";
 import { finalizePastDays, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
 import { createMemoryStore } from "./store/memory";
@@ -71,6 +71,76 @@ describe("end of day", () => {
     expect(day?.locked).toBe(true);
     expect(day?.total).toBe(guesses.reduce((s, g) => s + (g.final_score ?? 0), 0));
     expect((await store.dayStats(date))?.final).toBe(true);
+  });
+});
+
+describe("yesterday's final", () => {
+  it("shows the locked result only after the day is finalized", async () => {
+    const date = "2027-09-01";
+    const next = "2027-09-02";
+    await playDay("p-recap", date);
+
+    // Before the end-of-day job runs: nothing yet.
+    expect((await getToday(store, "p-recap", at(next, 0.02))).yesterday).toBeNull();
+
+    await finalizePastDays(store, at(next, 0.1));
+    const { yesterday } = await getToday(store, "p-recap", at(next, 9));
+    expect(yesterday).not.toBeNull();
+    if (!yesterday) return;
+    const day = (await store.playerDailyResults("p-recap")).find((r) => r.game_date === date);
+    expect(yesterday.date).toBe(date);
+    expect(yesterday.total).toBe(day?.total);
+    expect(yesterday.maxTotal).toBe(500);
+    expect(yesterday.players).toBeGreaterThanOrEqual(20);
+    expect(yesterday.topPercent).toBeGreaterThanOrEqual(1);
+    // Totals and rank only: no answers or crowd stats.
+    expect(Object.keys(yesterday).sort()).toEqual(["date", "maxTotal", "players", "puzzle", "topPercent", "total"]);
+
+    // Only for the day right before today.
+    expect((await getToday(store, "p-recap", at("2027-09-03", 9))).yesterday).toBeNull();
+  });
+
+  it("never stops today's game from loading", async () => {
+    const broken = {
+      ...store,
+      playerDailyResults: async () => {
+        throw new Error("database hiccup");
+      },
+    };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const today = await getToday(broken, "p-hiccup", at("2027-09-02", 9));
+    expect(today.questions).toHaveLength(5);
+    expect(today.yesterday).toBeNull();
+    expect(errors).toHaveBeenCalledOnce();
+    errors.mockRestore();
+  });
+
+  it("is null for a player who skipped or didn't finish yesterday", async () => {
+    const date = "2027-10-10";
+    const today = await getToday(store, "p-half", at(date, 9));
+    await submitGuess(store, "p-half", today.questions[0].id, 500, at(date, 9));
+    await finalizePastDays(store, at("2027-10-11", 0.1));
+    expect((await getToday(store, "p-half", at("2027-10-11", 9))).yesterday).toBeNull();
+    expect((await getToday(store, "p-never", at("2027-10-11", 9))).yesterday).toBeNull();
+  });
+});
+
+describe("share text", () => {
+  it("brags about rank and streak and teases a question, never an answer", async () => {
+    await playDay("p-share", "2027-11-01");
+    await playDay("p-share", "2027-11-02");
+    const res = await getResults(store, "p-share", at("2027-11-02", 14), "https://x");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const text = res.data.shareText;
+    const top = res.data.topPercent;
+    expect(top).not.toBeNull();
+    // Rank only when it's a brag (top half); the streak always.
+    expect(text.split("\n")[2]).toBe(top !== null && top <= 50 ? `Top ${top}% today · 🧶 2-day streak` : "🧶 2-day streak");
+    expect(res.data.questions.some((q) => text.includes(q.prompt))).toBe(true);
+    // Exactly: title, tiles, brag line, blank, teaser, link. Nothing else (no answers).
+    expect(text.split("\n")).toHaveLength(6);
+    expect(text.endsWith("\nhttps://x")).toBe(true);
   });
 });
 

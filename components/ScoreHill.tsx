@@ -37,6 +37,15 @@ const hillPath = (heights: readonly number[]): string => {
 
 const pctOf = (x: number) => `${(x / W) * 100}%`;
 
+/**
+ * Where the "You · 412" label sits over the sheep. Centered, except near the
+ * ends, where a centered label would hang past the panel and get clipped: it
+ * then lines up with the sheep's outer edge and grows inward.
+ */
+const LABEL_EDGE_SHARE = 0.15;
+const labelPlacement = (share: number) =>
+  share > 1 - LABEL_EDGE_SHARE ? "right-0" : share < LABEL_EDGE_SHARE ? "left-0" : "left-1/2 -translate-x-1/2";
+
 /** "Where you landed": today's totals as a hill, with your sheep standing at your score. */
 export function ScoreHill({
   hill,
@@ -70,10 +79,12 @@ export function ScoreHill({
           />
         </svg>
         <div
-          className="animate-pop absolute flex -translate-x-1/2 -translate-y-full flex-col items-center"
+          className="animate-pop absolute flex -translate-x-1/2 -translate-y-full"
           style={{ left: pctOf(sheepX), top: sheepY + 5, "--d": "150ms" } as CSSProperties}
         >
-          <span className="mb-0.5 whitespace-nowrap rounded-full border-2 border-ink bg-card px-2 py-px font-display text-xs font-semibold leading-tight shadow-sticker-sm">
+          <span
+            className={`absolute bottom-full mb-0.5 whitespace-nowrap rounded-full border-2 border-ink bg-card px-2 py-px font-display text-xs font-semibold leading-tight shadow-sticker-sm ${labelPlacement(share)}`}
+          >
             You · {formatNumber(total)}
           </span>
           <Sheep size={40} color="#FF8A3D" />

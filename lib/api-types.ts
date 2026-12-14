@@ -23,6 +23,19 @@ export interface TodayResponse {
   questions: TodayQuestion[];
   /** Set for a while after The Flock moves to a new domain. */
   move?: MoveNotice;
+  /** The player's locked result from yesterday, if they finished it. */
+  yesterday: YesterdayRecap | null;
+}
+
+export interface YesterdayRecap {
+  puzzle: number;
+  date: string;
+  total: number;
+  maxTotal: number;
+  /** Final "Top X%". Null if too few sheep finished that day. */
+  topPercent: number | null;
+  /** Sheep who finished that day. */
+  players: number;
 }
 
 export interface MoveNotice {
