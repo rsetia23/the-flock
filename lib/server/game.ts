@@ -406,8 +406,18 @@ export interface FinalizeSummary {
   date: GameDate;
   questions: number;
   guesses: number;
+  /** Sheep who answered at least one question. */
   players: number;
+  /** Sheep who answered every question. */
+  finished: number;
+  /** Highest final total among finished sheep; null if nobody finished. */
+  bestTotal: number | null;
 }
+
+/** One log line per finalized day. Counts and totals only, never player ids. */
+export const describeFinalize = (s: FinalizeSummary): string =>
+  `[flock] finalized ${s.date}: ${s.questions} questions, ${s.guesses} guesses, ` +
+  `${s.players} players, ${s.finished} finished, best total ${s.bestTotal ?? "none"}`;
 
 /** Final medians, final scores and locked daily results for one finished day. */
 export const finalizeDay = async (store: Store, date: GameDate, now: Date): Promise<FinalizeSummary> => {
@@ -437,7 +447,14 @@ export const finalizeDay = async (store: Store, date: GameDate, now: Date): Prom
     final: true,
     updated_at: now.toISOString(),
   });
-  return { date, questions: questions.length, guesses: guessCount, players: days.length };
+  return {
+    date,
+    questions: questions.length,
+    guesses: guessCount,
+    players: days.length,
+    finished: complete.length,
+    bestTotal: complete.length > 0 ? Math.max(...complete) : null,
+  };
 };
 
 /** Finalize every finished day (last two weeks) that isn't locked yet. Idempotent. */

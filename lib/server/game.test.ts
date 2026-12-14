@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HILL_BUCKETS, SCORE_THRESHOLD, startOfGameDate } from "@/lib/game";
-import { finalizePastDays, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
+import { describeFinalize, finalizePastDays, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
 import { createMemoryStore } from "./store/memory";
 
 // The memory store seeds each date with a fake crowd of 120 sheep.
@@ -57,6 +57,13 @@ describe("end of day", () => {
 
     const runs = await finalizePastDays(store, at("2027-02-02", 0.1));
     expect(runs.map((r) => r.date)).toContain(date);
+    const run = runs.find((r) => r.date === date);
+    if (!run) throw new Error("day not finalized");
+    expect(run.finished).toBeGreaterThan(0);
+    expect(run.bestTotal).toBeLessThanOrEqual(500);
+    expect(describeFinalize(run)).toBe(
+      `[flock] finalized ${date}: 5 questions, ${run.guesses} guesses, ${run.players} players, ${run.finished} finished, best total ${run.bestTotal}`,
+    );
     expect(await finalizePastDays(store, at("2027-02-02", 1))).toEqual([]); // idempotent
 
     const reveal = await getReveal(store, "p-final", today.questions[0].id, at("2027-02-02", 9));

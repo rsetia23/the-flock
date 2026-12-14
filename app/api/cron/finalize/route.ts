@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { finalizePastDays } from "@/lib/server/game";
+import { describeFinalize, finalizePastDays } from "@/lib/server/game";
 import { json } from "@/lib/server/http";
 import { getStore } from "@/lib/server/store";
 
@@ -22,6 +22,9 @@ const authorized = (request: Request) => {
 async function finalize(request: Request) {
   if (!authorized(request)) return json({ error: "Unauthorized" }, 401);
   const finalized = await finalizePastDays(getStore(), new Date());
+  // So each night's run shows up in the Vercel logs with what it locked.
+  if (finalized.length === 0) console.log("[flock] finalize: nothing to do");
+  for (const day of finalized) console.log(describeFinalize(day));
   return json({ finalized });
 }
 
