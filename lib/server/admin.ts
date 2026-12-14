@@ -25,7 +25,7 @@ export interface AdminQuestion {
   /** Fresh from the guesses table, right now. */
   median: number | null;
   histogram: Histogram | null;
-  /** What players are being served (refreshed every 30s once a question has 30+ guesses). */
+  /** What players are being served (refreshed every 30s once a question has EARLY_SHEEP_THRESHOLD (20) guesses). */
   cache: Pick<QuestionStats, "median" | "guess_count" | "updated_at" | "final"> | null;
   cacheStale: boolean;
   /** Only when the viewer has answered this question (or asked for spoilers). */

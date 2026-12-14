@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { YesterdayRecap as Recap } from "@/lib/api-types";
 import { formatNumber } from "@/lib/game";
 import { Sheep } from "./Sheep";
+import { useShare } from "./useShare";
 
 const SEEN_KEY = "flock-recap-seen";
 
@@ -21,6 +22,7 @@ const seen = (date: string) => {
  */
 export function YesterdayRecap({ recap }: { recap: Recap }) {
   const [hidden, setHidden] = useState(() => seen(recap.date));
+  const { state, shareSheet, share } = useShare();
   if (hidden) return null;
 
   const dismiss = () => {
@@ -52,6 +54,14 @@ export function YesterdayRecap({ recap }: { recap: Recap }) {
         <p className="text-muted leading-snug">
           Final score: {recap.total}/{recap.maxTotal}
         </p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button type="button" onClick={() => share(recap.shareText)} className="btn bg-card h-10 px-4 text-base">
+            {state === "copied" ? "Copied!" : state === "shared" ? "Shared!" : shareSheet ? "Share final" : "Copy final"}
+          </button>
+          <span className="text-sm empty:hidden" role="status">
+            {state === "failed" ? "Couldn't reach the clipboard." : null}
+          </span>
+        </div>
       </div>
       <button
         type="button"

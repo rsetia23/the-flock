@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { HILL_BUCKETS, startOfGameDate } from "@/lib/game";
-import { finalizePastDays, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
+import { HILL_BUCKETS, SCORE_THRESHOLD, startOfGameDate } from "@/lib/game";
+import { describeFinalize, finalizePastDays, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
 import { createMemoryStore } from "./store/memory";
 
 // The memory store seeds each date with a fake crowd of 120 sheep.
@@ -9,7 +9,7 @@ const at = (date: string, hours: number) => new Date(startOfGameDate(date).getTi
 
 const playDay = async (player: string, date: string, value = 500) => {
   const now = at(date, 12);
-  const today = await getToday(store, player, now);
+  const today = await getToday(store, player, now, "https://x");
   for (const q of today.questions) {
     const res = await submitGuess(store, player, q.id, value, now);
     expect(res.ok).toBe(true);
@@ -19,7 +19,7 @@ const playDay = async (player: string, date: string, value = 500) => {
 
 describe("today", () => {
   it("never sends answers or crowd stats", async () => {
-    const today = await getToday(store, "p-today", at("2027-01-10", 9));
+    const today = await getToday(store, "p-today", at("2027-01-10", 9), "https://x");
     expect(today.questions).toHaveLength(5);
     for (const q of today.questions) {
       expect(Object.keys(q).sort()).toEqual(["answered", "guessCount", "id", "max", "min", "position", "prompt", "unit"]);
@@ -29,14 +29,14 @@ describe("today", () => {
 
 describe("guessing", () => {
   it("closes a pasture once its day is over", async () => {
-    const yesterday = await getToday(store, "p-late", at("2027-01-11", 12));
+    const yesterday = await getToday(store, "p-late", at("2027-01-11", 12), "https://x");
     const res = await submitGuess(store, "p-late", yesterday.questions[0].id, 100, at("2027-01-12", 0.01));
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.status).toBe(410);
   });
 
   it("hides tomorrow's questions", async () => {
-    const tomorrow = await getToday(store, "p-early", at("2027-01-13", 12));
+    const tomorrow = await getToday(store, "p-early", at("2027-01-13", 12), "https://x");
     const res = await submitGuess(store, "p-early", tomorrow.questions[0].id, 100, at("2027-01-12", 23));
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.status).toBe(404);
@@ -57,6 +57,13 @@ describe("end of day", () => {
 
     const runs = await finalizePastDays(store, at("2027-02-02", 0.1));
     expect(runs.map((r) => r.date)).toContain(date);
+    const run = runs.find((r) => r.date === date);
+    if (!run) throw new Error("day not finalized");
+    expect(run.finished).toBeGreaterThan(0);
+    expect(run.bestTotal).toBeLessThanOrEqual(500);
+    expect(describeFinalize(run)).toBe(
+      `[flock] finalized ${date}: 5 questions, ${run.guesses} guesses, ${run.players} players, ${run.finished} finished, best total ${run.bestTotal}`,
+    );
     expect(await finalizePastDays(store, at("2027-02-02", 1))).toEqual([]); // idempotent
 
     const reveal = await getReveal(store, "p-final", today.questions[0].id, at("2027-02-02", 9));
@@ -81,10 +88,10 @@ describe("yesterday's final", () => {
     await playDay("p-recap", date);
 
     // Before the end-of-day job runs: nothing yet.
-    expect((await getToday(store, "p-recap", at(next, 0.02))).yesterday).toBeNull();
+    expect((await getToday(store, "p-recap", at(next, 0.02), "https://x")).yesterday).toBeNull();
 
     await finalizePastDays(store, at(next, 0.1));
-    const { yesterday } = await getToday(store, "p-recap", at(next, 9));
+    const { yesterday } = await getToday(store, "p-recap", at(next, 9), "https://x");
     expect(yesterday).not.toBeNull();
     if (!yesterday) return;
     const day = (await store.playerDailyResults("p-recap")).find((r) => r.game_date === date);
@@ -94,10 +101,14 @@ describe("yesterday's final", () => {
     expect(yesterday.players).toBeGreaterThanOrEqual(20);
     expect(yesterday.topPercent).toBeGreaterThanOrEqual(1);
     // Totals and rank only: no answers or crowd stats.
-    expect(Object.keys(yesterday).sort()).toEqual(["date", "maxTotal", "players", "puzzle", "topPercent", "total"]);
+    expect(Object.keys(yesterday).sort()).toEqual(["date", "maxTotal", "players", "puzzle", "shareText", "topPercent", "total"]);
+    const lines = yesterday.shareText.split("\n");
+    expect(lines[0]).toBe(`The Flock #${yesterday.puzzle} · final ${yesterday.total}/500`);
+    expect([...lines[1]]).toHaveLength(5);
+    expect(yesterday.shareText.endsWith("https://x")).toBe(true);
 
     // Only for the day right before today.
-    expect((await getToday(store, "p-recap", at("2027-09-03", 9))).yesterday).toBeNull();
+    expect((await getToday(store, "p-recap", at("2027-09-03", 9), "https://x")).yesterday).toBeNull();
   });
 
   it("never stops today's game from loading", async () => {
@@ -108,7 +119,7 @@ describe("yesterday's final", () => {
       },
     };
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const today = await getToday(broken, "p-hiccup", at("2027-09-02", 9));
+    const today = await getToday(broken, "p-hiccup", at("2027-09-02", 9), "https://x");
     expect(today.questions).toHaveLength(5);
     expect(today.yesterday).toBeNull();
     expect(errors).toHaveBeenCalledOnce();
@@ -117,11 +128,11 @@ describe("yesterday's final", () => {
 
   it("is null for a player who skipped or didn't finish yesterday", async () => {
     const date = "2027-10-10";
-    const today = await getToday(store, "p-half", at(date, 9));
+    const today = await getToday(store, "p-half", at(date, 9), "https://x");
     await submitGuess(store, "p-half", today.questions[0].id, 500, at(date, 9));
     await finalizePastDays(store, at("2027-10-11", 0.1));
-    expect((await getToday(store, "p-half", at("2027-10-11", 9))).yesterday).toBeNull();
-    expect((await getToday(store, "p-never", at("2027-10-11", 9))).yesterday).toBeNull();
+    expect((await getToday(store, "p-half", at("2027-10-11", 9), "https://x")).yesterday).toBeNull();
+    expect((await getToday(store, "p-never", at("2027-10-11", 9), "https://x")).yesterday).toBeNull();
   });
 });
 
@@ -144,10 +155,59 @@ describe("share text", () => {
   });
 });
 
+describe("a small flock", () => {
+  // No fake crowd: these players are the first sheep of the day.
+  const empty = createMemoryStore(undefined, 0);
+  const date = "2027-12-01";
+  const play = async (player: string, value: number, hours = 9) => {
+    const today = await getToday(empty, player, at(date, hours), "https://x");
+    const reveals = [];
+    for (const q of today.questions) {
+      const res = await submitGuess(empty, player, q.id, value, at(date, hours));
+      if (!res.ok) throw new Error(res.error.error);
+      reveals.push(res.data);
+    }
+    return reveals;
+  };
+
+  it("holds back the first sheep's scores, total and tiles", async () => {
+    const [first] = await play("first", 1000);
+    expect(first.score).toBeNull();
+    expect(first.tier).toBeNull();
+    expect(first.percentile).toBeNull();
+    expect(first.actual).toBeGreaterThan(0); // the reveal itself still shows
+
+    const res = await getResults(empty, "first", at(date, 10), "https://x");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.total).toBeNull();
+    expect(res.data.overallTier).toBeNull();
+    expect(res.data.questions.every((q) => q.score === null && q.tier === null)).toBe(true);
+    expect(res.data.shareText.split("\n").slice(0, 2)).toEqual([`The Flock #${res.data.puzzle} · 🐑 early sheep`, "❔❔❔❔❔"]);
+    expect(res.data.shareText).not.toMatch(/\d+\/500/);
+  });
+
+  it("shows scores against the live median once the flock is big enough", async () => {
+    for (let i = 1; i < SCORE_THRESHOLD - 1; i++) await play(`sheep-${i}`, 10);
+    const [last] = await play("tenth", 10, 11);
+    expect(last.score).toBe(100); // 9 of 10 sheep guessed 10
+
+    // The first sheep's 1000 was a 100 when it was alone; now it's far from the flock.
+    const res = await getResults(empty, "first", at(date, 12), "https://x");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.total).toBe(0);
+    expect(res.data.overallTier).toBe("lost");
+    expect(res.data.shareText.split("\n")[0]).toBe(`The Flock #${res.data.puzzle} · 0/500`);
+    const reveal = await getReveal(empty, "first", res.data.questions[0].questionId, at(date, 12));
+    expect(reveal.ok && reveal.data.score).toBe(0);
+  });
+});
+
 describe("voided questions", () => {
   it("are left out of the total and the max", async () => {
     const date = "2027-03-01";
-    const today = await getToday(store, "p-void", at(date, 8));
+    const today = await getToday(store, "p-void", at(date, 8), "https://x");
     const q = await store.question(today.questions[2].id);
     if (!q) throw new Error("missing question");
     q.voided = true; // memory store hands back its own row
@@ -157,7 +217,7 @@ describe("voided questions", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.data.maxTotal).toBe(400);
-    const counted = res.data.questions.filter((r) => !r.voided).reduce((s, r) => s + r.score, 0);
+    const counted = res.data.questions.filter((r) => !r.voided).reduce((s, r) => s + (r.score ?? 0), 0);
     expect(res.data.total).toBe(counted);
     expect(res.data.shareText.split("\n")[0]).toBe(`The Flock #${res.data.puzzle} · ${counted}/400`);
     expect([...res.data.shareText.split("\n")[1]][2]).toBe("➖");
@@ -196,9 +256,15 @@ describe("score hill", () => {
   });
 
   it("stays hidden with the rank while the flock is small", async () => {
-    await playDay("p-hill-early", "2027-06-02");
-    const small = { ...store, guessCounts: async (ids: readonly string[]) => Object.fromEntries(ids.map((id) => [id, 3])) };
-    const res = await getResults(small, "p-hill-early", at("2027-06-02", 14), "https://x");
+    // Enough sheep for scores to show, too few for ranks.
+    const small = createMemoryStore(undefined, 0);
+    const date = "2027-12-05";
+    for (let i = 0; i < SCORE_THRESHOLD + 2; i++) {
+      const today = await getToday(small, `hill-${i}`, at(date, 9), "https://x");
+      for (const q of today.questions) await submitGuess(small, `hill-${i}`, q.id, 100 + i, at(date, 9));
+    }
+    const res = await getResults(small, "hill-0", at(date, 14), "https://x");
+    expect(res.ok && res.data.total).not.toBeNull();
     expect(res.ok && res.data.topPercent).toBeNull();
     expect(res.ok && res.data.hill).toBeNull();
   });
@@ -206,7 +272,7 @@ describe("score hill", () => {
 
 describe("stale stats under load", () => {
   it("lets exactly one request claim a refresh", async () => {
-    const today = await getToday(store, "p-claim", at("2027-05-01", 9));
+    const today = await getToday(store, "p-claim", at("2027-05-01", 9), "https://x");
     await submitGuess(store, "p-claim", today.questions[0].id, 500, at("2027-05-01", 9));
     const cached = await store.questionStats(today.questions[0].id);
     if (!cached) throw new Error("no stats");
@@ -219,7 +285,7 @@ describe("stale stats under load", () => {
 
   it("recomputes once when many requests hit a stale cache together", async () => {
     const date = "2027-05-02";
-    const today = await getToday(store, "p-burst-0", at(date, 9));
+    const today = await getToday(store, "p-burst-0", at(date, 9), "https://x");
     const qid = today.questions[0].id;
     for (let i = 0; i < 6; i++) await submitGuess(store, `p-burst-${i}`, qid, 400 + i, at(date, 9));
 

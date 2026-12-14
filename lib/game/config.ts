@@ -10,6 +10,12 @@ export const MAX_QUESTION_SCORE = 100;
 /** Below this many guesses a question is "early sheep": provisional, no percentile. */
 export const EARLY_SHEEP_THRESHOLD = 20;
 
+/**
+ * Below this many guesses a question's score is held back: with a tiny crowd
+ * the median is mostly your own guess, so the first sheep would score 100.
+ */
+export const SCORE_THRESHOLD = 10;
+
 /** The live median is recomputed at most this often. */
 export const STATS_TTL_MS = 30_000;
 

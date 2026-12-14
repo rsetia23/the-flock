@@ -8,6 +8,12 @@ export type * from "./types";
 
 let store: Store | undefined;
 
+/** FLOCK_FAKE_CROWD=0 starts each local day with no crowd, to try being the first sheep. */
+const fakeCrowd = (): number | undefined => {
+  const n = Number(process.env.FLOCK_FAKE_CROWD);
+  return process.env.FLOCK_FAKE_CROWD && Number.isInteger(n) && n >= 0 ? n : undefined;
+};
+
 /**
  * The real question schedule, if FLOCK_SCHEDULE points at it. It holds answers,
  * so it lives outside the repo. Without it, the demo questions are used.
@@ -34,14 +40,14 @@ export const getStore = (): Store => {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (process.env.MEDIAN_STORE === "demo") {
-    store = createMemoryStore();
+    store = createMemoryStore(undefined, fakeCrowd());
   } else if (process.env.MEDIAN_STORE === "memory") {
-    store = createMemoryStore(localSchedule());
+    store = createMemoryStore(localSchedule(), fakeCrowd());
   } else if (url && key) {
     store = createSupabaseStore(url, key);
   } else if (process.env.NODE_ENV !== "production") {
     console.warn("[median] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set: using the in-memory store.");
-    store = createMemoryStore(localSchedule());
+    store = createMemoryStore(localSchedule(), fakeCrowd());
   } else {
     throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in production.");
   }
