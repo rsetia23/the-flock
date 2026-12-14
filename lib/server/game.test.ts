@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HILL_BUCKETS, startOfGameDate } from "@/lib/game";
 import { finalizePastDays, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
 import { createMemoryStore } from "./store/memory";
@@ -98,6 +98,21 @@ describe("yesterday's final", () => {
 
     // Only for the day right before today.
     expect((await getToday(store, "p-recap", at("2027-09-03", 9))).yesterday).toBeNull();
+  });
+
+  it("never stops today's game from loading", async () => {
+    const broken = {
+      ...store,
+      playerDailyResults: async () => {
+        throw new Error("database hiccup");
+      },
+    };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const today = await getToday(broken, "p-hiccup", at("2027-09-02", 9));
+    expect(today.questions).toHaveLength(5);
+    expect(today.yesterday).toBeNull();
+    expect(errors).toHaveBeenCalledOnce();
+    errors.mockRestore();
   });
 
   it("is null for a player who skipped or didn't finish yesterday", async () => {

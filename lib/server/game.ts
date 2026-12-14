@@ -207,7 +207,11 @@ export const getToday = async (store: Store, playerId: string, now: Date): Promi
   const [counts, mine, yesterday] = await Promise.all([
     store.guessCounts(ids),
     store.playerGuesses(playerId, ids),
-    yesterdayRecap(store, playerId, date),
+    // A nice-to-have: if it fails, today's game still loads, just without the card.
+    yesterdayRecap(store, playerId, date).catch((e: unknown) => {
+      console.error("[flock] yesterday recap failed", e);
+      return null;
+    }),
   ]);
   const answered = new Set(mine.map((g) => g.question_id));
   return {
