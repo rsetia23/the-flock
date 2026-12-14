@@ -1,0 +1,387 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sky: #fff1d6;
+  --color-card: #fffdf7;
+  --color-ink: #23301f;
+  --color-muted: #4a5644;
+  --color-grass: #6db54f;
+  --color-grass-light: #9bd27a;
+  --color-meadow: #8ccb66;
+  --color-accent: #ff8a3d;
+  --color-bell: #f2c230;
+  --color-flag: #d9452b;
+  --color-label: #b24d14;
+  --color-panel: #ffe7b8; /* sky inside the hill and meadow panels */
+  --color-sun: #f2c230;
+  --color-shadow: #23301f;
+  --color-on-accent: #23301f; /* text on orange buttons: dark in both themes */
+
+  --shadow-sticker: 0 5px 0 var(--color-shadow);
+  --shadow-sticker-sm: 0 3px 0 var(--color-shadow);
+}
+
+:root {
+  color-scheme: light;
+  /* Sheep look the same in both themes. */
+  --sheep-ink: #23301f;
+  --sheep-cream: #fffdf7;
+  /* Outline for dark-wool sheep (the "herd" tier): light in dark mode so they don't vanish. */
+  --sheep-dark-line: #23301f;
+}
+
+/* Night pasture. Set by the theme script in app/layout.tsx. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-sky: #141b12;
+  --color-card: #1f2a1c;
+  --color-ink: #ede4cc;
+  --color-muted: #b7b09a;
+  --color-label: #ff9f5e;
+  --color-flag: #ff6b4f;
+  --color-grass: #3f7a2e;
+  --color-grass-light: #5e9e47;
+  --color-meadow: #4e8f3a;
+  --color-panel: #22304a;
+  --color-sun: #f3ebd8; /* the sun becomes the moon */
+  --color-shadow: #0a0e09;
+  --sheep-dark-line: #ede4cc;
+}
+
+@theme inline {
+  --font-display: var(--font-fredoka), ui-rounded, system-ui, sans-serif;
+  --font-body: var(--font-nunito), system-ui, sans-serif;
+}
+
+/* The page color sits on <html> only, so the winter snowfall (z-index -1) shows through <body>. */
+html {
+  background: var(--color-sky);
+}
+body {
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+@layer components {
+  /* Cream card with an ink outline and a sticker shadow. */
+  .sticker {
+    background: var(--color-card);
+    border: 2.5px solid var(--color-ink);
+    border-radius: 22px;
+    box-shadow: var(--shadow-sticker);
+  }
+
+  /* Chunky pressable button. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    border: 2.5px solid var(--color-ink);
+    border-radius: 16px;
+    box-shadow: var(--shadow-sticker-sm);
+    font-family: var(--font-display);
+    font-weight: 600;
+    transition:
+      transform 80ms ease,
+      box-shadow 80ms ease;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn:focus-visible,
+  .focus-ring:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  .btn-primary {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    box-shadow: var(--shadow-sticker);
+    border-radius: 20px;
+  }
+}
+
+/* ---------------------------------------------------------------- sheep */
+/* Colors live here, not in SVG attributes (see components/Sheep.tsx). */
+
+.sheep {
+  --wool: var(--sheep-cream);
+  --head: var(--sheep-ink);
+  --sheep-line: var(--sheep-ink);
+}
+/* On dark backgrounds the dark heads and legs need a light outline to show. */
+[data-theme="dark"] .sheep {
+  --sheep-line: var(--sheep-dark-line);
+}
+.sheep .s-leg {
+  fill: var(--head);
+  stroke: var(--sheep-line);
+  stroke-width: 1.5;
+}
+.sheep .s-wool-outline {
+  fill: var(--wool);
+  stroke: var(--sheep-line);
+  stroke-width: 5;
+}
+.sheep .s-wool {
+  fill: var(--wool);
+}
+.sheep .s-ear {
+  fill: var(--head);
+  stroke: var(--sheep-line);
+  stroke-width: 1.5;
+}
+.sheep .s-head {
+  fill: var(--head);
+  stroke: var(--sheep-line);
+  stroke-width: 2;
+}
+.sheep .s-tuft {
+  fill: var(--wool);
+  stroke: var(--sheep-line);
+  stroke-width: 1.5;
+}
+.sheep .s-eye {
+  fill: var(--sheep-cream);
+}
+.sheep .s-collar {
+  fill: none;
+  stroke: var(--sheep-line);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.sheep .s-bell {
+  fill: var(--color-bell);
+  stroke: var(--sheep-ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.sheep .s-clapper {
+  fill: var(--sheep-ink);
+}
+
+/* ---------------------------------------------------------------- motion */
+
+@keyframes sheep-drop {
+  0% {
+    transform: translateY(-90px);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(3px);
+    opacity: 1;
+  }
+  75% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bell-wiggle {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  20% {
+    rotate: 18deg;
+  }
+  40% {
+    rotate: -14deg;
+  }
+  60% {
+    rotate: 9deg;
+  }
+  80% {
+    rotate: -5deg;
+  }
+}
+
+@keyframes bubble-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.animate-drop {
+  animation: sheep-drop 0.42s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.animate-pop {
+  animation: pop-in 0.35s cubic-bezier(0.3, 0.7, 0.4, 1.4) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.bell-wiggle {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: bell-wiggle 0.9s ease-in-out 1.6s 3;
+}
+
+.animate-bob {
+  animation: bubble-bob 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drop,
+  .animate-pop,
+  .bell-wiggle,
+  .animate-bob {
+    animation: none !important;
+  }
+  .btn {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------- winter */
+/*
+ * Seasonal look, on while <html data-season="winter"> (set by the theme script
+ * in lib/client/theme.ts, Dec 18 to Dec 26). Tier colors and the orange "you"
+ * sheep stay the same: they carry meaning.
+ */
+
+[data-season="winter"]:not([data-theme="dark"]) {
+  --color-sky: #dde9f3;
+  --color-panel: #c4dbec; /* winter sky inside the hill and meadow panels */
+  --color-label: #b0352a;
+  --color-sun: #fff4c9;
+  --snow: #ffffff;
+  --snow-shade: #e6eff6;
+  --snow-deep: #d3e2ee;
+  --flake: #ffffff;
+}
+
+/* Snowy night pasture. */
+[data-season="winter"][data-theme="dark"] {
+  --color-sky: #101826;
+  --color-card: #1b2436;
+  --color-panel: #1c2b45;
+  --color-shadow: #070b12;
+  --color-label: #ff8f7a;
+  --snow: #a9bbd0;
+  --snow-shade: #8ea3bc;
+  --snow-deep: #3c4c66;
+  --flake: #dbe6f2;
+}
+
+/* Hills on the question screen and the ground under the crowd turn to snow. */
+[data-season="winter"] .hill-back {
+  fill: var(--snow-shade);
+}
+[data-season="winter"] .hill-front {
+  fill: var(--snow);
+}
+[data-season="winter"] .ground-top {
+  background: var(--snow);
+}
+[data-season="winter"] .ground-base {
+  background: var(--snow-deep);
+}
+
+/* Santa hats. Drawn in every sheep (components/Sheep.tsx), shown only in winter. */
+.sheep .s-hat {
+  display: none;
+}
+[data-season="winter"] .sheep .s-hat {
+  display: inline;
+}
+.sheep .s-hat-cap {
+  fill: #c8102e; /* true Santa red, so it never reads as the orange accent */
+  stroke: var(--sheep-line);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.sheep .s-hat-trim {
+  fill: var(--sheep-cream);
+  stroke: var(--sheep-line);
+  stroke-width: 1.6;
+}
+
+/* Falling snow behind the page. Two tiles of flakes drift at different speeds. */
+.snowfall {
+  display: none;
+}
+[data-season="winter"] .snowfall {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.snowfall::before,
+.snowfall::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--tile)) 0 0 0;
+  background-size: var(--tile) var(--tile);
+  animation: snow-fall var(--fall) linear infinite;
+  will-change: transform;
+}
+.snowfall::before {
+  --tile: 220px;
+  --fall: 16s;
+  background-image:
+    radial-gradient(circle at 18px 24px, var(--flake) 0 2px, transparent 2.6px),
+    radial-gradient(circle at 92px 70px, var(--flake) 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 160px 18px, var(--flake) 0 2.2px, transparent 2.8px),
+    radial-gradient(circle at 60px 140px, var(--flake) 0 1.8px, transparent 2.4px),
+    radial-gradient(circle at 196px 120px, var(--flake) 0 2px, transparent 2.6px),
+    radial-gradient(circle at 128px 188px, var(--flake) 0 1.6px, transparent 2.2px);
+}
+.snowfall::after {
+  --tile: 340px;
+  --fall: 24s;
+  opacity: 0.8;
+  background-image:
+    radial-gradient(circle at 40px 60px, var(--flake) 0 3px, transparent 3.6px),
+    radial-gradient(circle at 250px 30px, var(--flake) 0 2.6px, transparent 3.2px),
+    radial-gradient(circle at 170px 210px, var(--flake) 0 3.2px, transparent 3.8px),
+    radial-gradient(circle at 300px 280px, var(--flake) 0 2.4px, transparent 3px);
+}
+
+@keyframes snow-fall {
+  to {
+    transform: translateY(var(--tile));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall::before,
+  .snowfall::after {
+    animation: none;
+  }
+}

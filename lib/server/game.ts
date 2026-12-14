@@ -1,0 +1,375 @@
+import "server-only";
+import {
+  EARLY_SHEEP_THRESHOLD,
+  MAX_QUESTION_SCORE,
+  QUESTIONS_PER_DAY,
+  STATS_TTL_MS,
+  addDays,
+  countsOf,
+  gameDateOf,
+  histogram,
+  histogramRange,
+  HISTOGRAM_BUCKETS,
+  nextGameDayStart,
+  overallTierOf,
+  percentBelow,
+  playerDays,
+  puzzleNumber,
+  robustMedian,
+  scoreGuess,
+  shareText,
+  streakOf,
+  scoreHill,
+  tierOf,
+  topPercent,
+  validateGuess,
+  type GameDate,
+} from "@/lib/game";
+import type { ApiError, ResultsResponse, RevealResponse, TodayResponse } from "@/lib/api-types";
+import type { DayStats, Guess, Question, QuestionStats, Store } from "./store";
+
+export type Outcome<T> = { ok: true; data: T } | { ok: false; status: number; error: ApiError };
+
+const ok = <T>(data: T): Outcome<T> => ({ ok: true, data });
+const err = (status: number, code: ApiError["code"], error: string): Outcome<never> => ({
+  ok: false,
+  status,
+  error: { error, code },
+});
+
+const NOT_FOUND = () => err(404, "not_found", "No such question.");
+
+const isFresh = (updatedAt: string, now: Date) =>
+  now.getTime() - new Date(updatedAt).getTime() < STATS_TTL_MS;
+
+// ---------------------------------------------------------------- crowd stats
+
+const buildQuestionStats = (
+  questionId: string,
+  values: readonly number[],
+  final: boolean,
+  now: Date,
+): QuestionStats => {
+  const median = robustMedian(values);
+  return {
+    question_id: questionId,
+    median,
+    guess_count: values.length,
+    histogram: histogram(values, median).counts,
+    score_counts: countsOf(values.map((v) => scoreGuess(v, median)), MAX_QUESTION_SCORE),
+    final,
+    updated_at: now.toISOString(),
+  };
+};
+
+/** Recomputes already running on this server instance, so concurrent requests share one. */
+const inFlight = new Map<string, Promise<unknown>>();
+const once = <T>(key: string, work: () => Promise<T>): Promise<T> => {
+  const running = inFlight.get(key) as Promise<T> | undefined;
+  if (running) return running;
+  const p = work().finally(() => inFlight.delete(key));
+  inFlight.set(key, p);
+  return p;
+};
+
+/**
+ * The live crowd stats for a question. Cached for 30s once a question has
+ * enough guesses; early-sheep questions are cheap so they're always fresh.
+ * When the cache goes stale, one request (across all instances) claims the
+ * refresh and recomputes; everyone else keeps serving the cached numbers.
+ */
+const liveQuestionStats = async (store: Store, questionId: string, now: Date) => {
+  const stored = await store.questionStats(questionId);
+  // Stats saved with an older histogram layout are rebuilt (keeping `final`).
+  const cached = stored && stored.histogram.length === HISTOGRAM_BUCKETS ? stored : null;
+  const wasFinal = stored?.final ?? false;
+  if (cached && (cached.final || (cached.guess_count >= EARLY_SHEEP_THRESHOLD && isFresh(cached.updated_at, now)))) {
+    return cached;
+  }
+  if (cached && cached.guess_count >= EARLY_SHEEP_THRESHOLD) {
+    const won = await store.claimQuestionStatsRefresh(questionId, cached.updated_at, now);
+    if (!won) return cached;
+  }
+  return once(`q:${questionId}`, async () => {
+    const values = await store.guessValues(questionId);
+    if (values.length === 0) return null;
+    const stats = buildQuestionStats(questionId, values, wasFinal, now);
+    await store.saveQuestionStats(stats);
+    return stats;
+  });
+};
+
+const maxTotalFor = (questions: readonly Question[]) =>
+  MAX_QUESTION_SCORE * questions.filter((q) => !q.voided).length;
+
+const liveDayStats = async (
+  store: Store,
+  date: GameDate,
+  questionCount: number,
+  now: Date,
+): Promise<DayStats> => {
+  const cached = await store.dayStats(date);
+  if (cached && (cached.final || isFresh(cached.updated_at, now))) return cached;
+  // Same single-refresher rule as question stats.
+  if (cached && !(await store.claimDayStatsRefresh(date, cached.updated_at, now))) return cached;
+  return once(`d:${date}`, async () => {
+    const totals = await store.dailyTotals(date, questionCount);
+    const stats: DayStats = {
+      game_date: date,
+      total_counts: countsOf(totals, MAX_QUESTION_SCORE * QUESTIONS_PER_DAY),
+      player_count: totals.length,
+      final: false,
+      updated_at: now.toISOString(),
+    };
+    await store.saveDayStats(stats);
+    return stats;
+  });
+};
+
+// ---------------------------------------------------------------- helpers
+
+const scoreOf = (guess: Guess, stats: QuestionStats | null): number =>
+  guess.final_score ?? guess.provisional_score ?? (stats ? scoreGuess(guess.value, stats.median) : 0);
+
+/** Recompute and store this player's running total for the day. */
+const refreshDailyResult = async (store: Store, playerId: string, questions: readonly Question[]) => {
+  if (questions.length === 0) return;
+  const guesses = await store.playerGuesses(playerId, questions.map((q) => q.id));
+  const voided = new Set(questions.filter((q) => q.voided).map((q) => q.id));
+  const scored = guesses.map((g) => ({ ...g, score: g.final_score ?? g.provisional_score ?? 0 }));
+  const [day] = playerDays(scored, voided);
+  if (!day) return;
+  await store.upsertDailyResults([
+    { ...day, game_date: questions[0].game_date, locked: guesses.every((g) => g.final_score !== null) },
+  ]);
+};
+
+const buildReveal = (question: Question, guess: Guess, stats: QuestionStats): RevealResponse => {
+  const score = scoreOf(guess, stats);
+  const early = stats.guess_count < EARLY_SHEEP_THRESHOLD;
+  return {
+    questionId: question.id,
+    position: question.position,
+    prompt: question.prompt,
+    unit: question.unit,
+    guess: guess.value,
+    score,
+    tier: tierOf(score).id,
+    median: stats.median,
+    actual: question.actual_answer,
+    histogram: { ...histogramRange(stats.median), counts: stats.histogram },
+    guessCount: stats.guess_count,
+    percentile: early ? null : percentBelow(scoreGuess(guess.value, stats.median), stats.score_counts),
+    early,
+    provisional: !stats.final,
+    voided: question.voided,
+  };
+};
+
+/** A question the player may interact with: exists and isn't in the future. */
+const visibleQuestion = async (store: Store, questionId: string, today: GameDate) => {
+  if (typeof questionId !== "string" || questionId.length === 0 || questionId.length > 64) return null;
+  const q = await store.question(questionId);
+  // Future questions are indistinguishable from missing ones.
+  return q && q.game_date <= today ? q : null;
+};
+
+// ---------------------------------------------------------------- API
+
+export const getToday = async (store: Store, playerId: string, now: Date): Promise<TodayResponse> => {
+  const date = gameDateOf(now);
+  const questions = await store.questionsForDate(date);
+  const ids = questions.map((q) => q.id);
+  const [counts, mine] = await Promise.all([store.guessCounts(ids), store.playerGuesses(playerId, ids)]);
+  const answered = new Set(mine.map((g) => g.question_id));
+  return {
+    puzzle: puzzleNumber(date),
+    date,
+    nextPuzzleAt: nextGameDayStart(now).toISOString(),
+    // Only what's needed to ask the question: no answer, no crowd data.
+    questions: questions.map((q) => ({
+      id: q.id,
+      position: q.position,
+      prompt: q.prompt,
+      unit: q.unit,
+      min: q.min_valid,
+      max: q.max_valid,
+      guessCount: counts[q.id] ?? 0,
+      answered: answered.has(q.id),
+    })),
+  };
+};
+
+export const submitGuess = async (
+  store: Store,
+  playerId: string,
+  questionId: unknown,
+  rawValue: unknown,
+  now: Date,
+): Promise<Outcome<RevealResponse>> => {
+  const today = gameDateOf(now);
+  if (typeof questionId !== "string") return NOT_FOUND();
+  const question = await visibleQuestion(store, questionId, today);
+  if (!question) return NOT_FOUND();
+  if (question.game_date < today) return err(410, "closed", "That pasture has closed for the day.");
+
+  const check = validateGuess(rawValue, question);
+  if (!check.ok) return err(400, "invalid", check.error);
+
+  const inserted = await store.insertGuess({ question_id: question.id, player_id: playerId, value: check.value });
+  if (inserted === "duplicate") return err(409, "duplicate", "You've already grazed here.");
+
+  const stats = await liveQuestionStats(store, question.id, now);
+  if (!stats) throw new Error("Stats missing right after inserting a guess");
+  const provisional = scoreGuess(check.value, stats.median);
+  await store.setProvisionalScore(inserted.id, provisional);
+
+  const questions = await store.questionsForDate(question.game_date);
+  await refreshDailyResult(store, playerId, questions);
+
+  return ok(buildReveal(question, { ...inserted, provisional_score: provisional }, stats));
+};
+
+export const getReveal = async (
+  store: Store,
+  playerId: string,
+  questionId: string,
+  now: Date,
+): Promise<Outcome<RevealResponse>> => {
+  const question = await visibleQuestion(store, questionId, gameDateOf(now));
+  if (!question) return NOT_FOUND();
+  const [guess] = await store.playerGuesses(playerId, [question.id]);
+  // Crowd data and the answer only for questions this player has answered.
+  if (!guess) return NOT_FOUND();
+  const stats = await liveQuestionStats(store, question.id, now);
+  if (!stats) return NOT_FOUND();
+  return ok(buildReveal(question, guess, stats));
+};
+
+/** The player's current streak, counted the same way as on the results screen. */
+export const getStreak = async (store: Store, playerId: string, now: Date): Promise<number> => {
+  const history = await store.playerDailyResults(playerId);
+  const completed = history.filter((r) => r.answered >= QUESTIONS_PER_DAY).map((r) => r.game_date);
+  return streakOf(completed, gameDateOf(now));
+};
+
+export const getResults = async (
+  store: Store,
+  playerId: string,
+  now: Date,
+  siteUrl: string,
+): Promise<Outcome<ResultsResponse>> => {
+  const date = gameDateOf(now);
+  const questions = await store.questionsForDate(date);
+  if (questions.length === 0) return err(404, "no_puzzle", "No puzzle today.");
+  const ids = questions.map((q) => q.id);
+  const [guesses, counts] = await Promise.all([store.playerGuesses(playerId, ids), store.guessCounts(ids)]);
+  if (guesses.length < questions.length) {
+    return err(409, "unfinished", "Finish today's pastures first.");
+  }
+  const byQuestion = new Map(guesses.map((g) => [g.question_id, g]));
+
+  const rows = questions.map((q) => {
+    const g = byQuestion.get(q.id);
+    if (!g) throw new Error("Guess missing after completeness check");
+    const score = scoreOf(g, null);
+    return {
+      questionId: q.id,
+      position: q.position,
+      prompt: q.prompt,
+      unit: q.unit,
+      guess: g.value,
+      score,
+      tier: tierOf(score).id,
+      voided: q.voided,
+    };
+  });
+  const counted = rows.filter((r) => !r.voided);
+  const total = counted.reduce((sum, r) => sum + r.score, 0);
+  const maxTotal = maxTotalFor(questions);
+  const locked = guesses.every((g) => g.final_score !== null);
+  const early = questions.some((q) => (counts[q.id] ?? 0) < EARLY_SHEEP_THRESHOLD);
+
+  const [day, history] = await Promise.all([
+    liveDayStats(store, date, questions.length, now),
+    store.playerDailyResults(playerId),
+  ]);
+  const completed = history.filter((r) => r.answered >= QUESTIONS_PER_DAY).map((r) => r.game_date);
+  const showTop = !early && day.player_count >= EARLY_SHEEP_THRESHOLD;
+  const puzzle = puzzleNumber(date);
+
+  return ok({
+    puzzle,
+    date,
+    questions: rows,
+    total,
+    maxTotal,
+    overallTier: overallTierOf(counted.map((r) => r.score)).id,
+    topPercent: showTop ? topPercent(percentBelow(total, day.total_counts)) : null,
+    hill: showTop ? { heights: scoreHill(day.total_counts, maxTotal), players: day.player_count } : null,
+    streak: streakOf([...completed, date], date),
+    locked,
+    early,
+    shareText: shareText({
+      puzzle,
+      total,
+      maxTotal,
+      marks: rows.map((r) => (r.voided ? "voided" : r.tier)),
+      url: siteUrl,
+    }),
+    nextPuzzleAt: nextGameDayStart(now).toISOString(),
+  });
+};
+
+// ---------------------------------------------------------------- end of day
+
+export interface FinalizeSummary {
+  date: GameDate;
+  questions: number;
+  guesses: number;
+  players: number;
+}
+
+/** Final medians, final scores and locked daily results for one finished day. */
+export const finalizeDay = async (store: Store, date: GameDate, now: Date): Promise<FinalizeSummary> => {
+  const questions = await store.questionsForDate(date);
+  const voided = new Set(questions.filter((q) => q.voided).map((q) => q.id));
+  const scored: { player_id: string; question_id: string; score: number }[] = [];
+  let guessCount = 0;
+
+  for (const q of questions) {
+    const guesses = await store.guessesForQuestion(q.id);
+    if (guesses.length === 0) continue;
+    guessCount += guesses.length;
+    const stats = buildQuestionStats(q.id, guesses.map((g) => g.value), true, now);
+    const finals = guesses.map((g) => ({ ...g, final_score: scoreGuess(g.value, stats.median) }));
+    await store.saveFinalScores(finals);
+    await store.saveQuestionStats(stats);
+    for (const g of finals) scored.push({ player_id: g.player_id, question_id: g.question_id, score: g.final_score });
+  }
+
+  const days = playerDays(scored, voided);
+  await store.upsertDailyResults(days.map((d) => ({ ...d, game_date: date, locked: true })));
+  const complete = days.filter((d) => d.answered >= questions.length).map((d) => d.total);
+  await store.saveDayStats({
+    game_date: date,
+    total_counts: countsOf(complete, MAX_QUESTION_SCORE * QUESTIONS_PER_DAY),
+    player_count: complete.length,
+    final: true,
+    updated_at: now.toISOString(),
+  });
+  return { date, questions: questions.length, guesses: guessCount, players: days.length };
+};
+
+/** Finalize every finished day (last two weeks) that isn't locked yet. Idempotent. */
+export const finalizePastDays = async (store: Store, now: Date): Promise<FinalizeSummary[]> => {
+  const today = gameDateOf(now);
+  const dates = await store.questionDates(addDays(today, -14), today);
+  const done: FinalizeSummary[] = [];
+  for (const date of dates) {
+    const day = await store.dayStats(date);
+    if (day?.final) continue;
+    done.push(await finalizeDay(store, date, now));
+  }
+  return done;
+};

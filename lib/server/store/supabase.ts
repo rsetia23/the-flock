@@ -1,0 +1,250 @@
+import "server-only";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type {
+  DailyResult,
+  DayStats,
+  Guess,
+  NewGuess,
+  Question,
+  QuestionStats,
+  Store,
+} from "./types";
+
+/** supabase-js needs plain object types (interfaces aren't index-signature compatible). */
+type Plain<T> = { [K in keyof T]: T[K] };
+
+type Table<Row, Insert> = {
+  Row: Plain<Row>;
+  Insert: Plain<Insert>;
+  Update: Plain<Partial<Insert>>;
+  Relationships: [];
+};
+
+type Database = {
+  public: {
+    Tables: {
+      questions: Table<Question, Omit<Question, "id" | "voided"> & { id?: string; voided?: boolean }>;
+      guesses: Table<
+        Guess,
+        NewGuess & Partial<Pick<Guess, "id" | "provisional_score" | "final_score" | "created_at">>
+      >;
+      daily_results: Table<DailyResult, DailyResult>;
+      median_cache: Table<QuestionStats, QuestionStats>;
+      day_cache: Table<DayStats, DayStats>;
+    };
+    Views: Record<never, never>;
+    Functions: Record<never, never>;
+    Enums: Record<never, never>;
+    CompositeTypes: Record<never, never>;
+  };
+};
+
+type Client = SupabaseClient<Database>;
+
+/** PostgREST caps responses at 1000 rows by default. */
+const PAGE = 1000;
+const UNIQUE_VIOLATION = "23505";
+
+const fail = (what: string, error: { message: string }): never => {
+  throw new Error(`Supabase ${what}: ${error.message}`);
+};
+
+/** Fetch every row of a query by paging with .range(). */
+const fetchAll = async <T>(
+  what: string,
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> => {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) fail(what, error);
+    const chunk = data ?? [];
+    rows.push(...chunk);
+    if (chunk.length < PAGE) return rows;
+  }
+};
+
+const chunks = <T>(items: readonly T[], size: number): T[][] => {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+};
+
+export const createSupabaseStore = (url: string, serviceRoleKey: string): Store => {
+  const db: Client = createClient<Database>(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  return {
+    async questionsForDate(date) {
+      const { data, error } = await db
+        .from("questions")
+        .select("*")
+        .eq("game_date", date)
+        .order("position");
+      if (error) fail("questionsForDate", error);
+      return data ?? [];
+    },
+
+    async question(id) {
+      const { data, error } = await db.from("questions").select("*").eq("id", id).maybeSingle();
+      if (error) {
+        // A malformed uuid is just "not found".
+        if (error.code === "22P02") return null;
+        fail("question", error);
+      }
+      return data;
+    },
+
+    async questionDates(from, to) {
+      const { data, error } = await db
+        .from("questions")
+        .select("game_date")
+        .gte("game_date", from)
+        .lt("game_date", to);
+      if (error) fail("questionDates", error);
+      return [...new Set((data ?? []).map((r) => r.game_date))].sort();
+    },
+
+    async insertGuess(guess) {
+      const { data, error } = await db.from("guesses").insert(guess).select("*").single();
+      if (error) {
+        if (error.code === UNIQUE_VIOLATION) return "duplicate";
+        fail("insertGuess", error);
+      }
+      if (!data) throw new Error("Supabase insertGuess returned no row");
+      return data;
+    },
+
+    async setProvisionalScore(guessId, score) {
+      const { error } = await db.from("guesses").update({ provisional_score: score }).eq("id", guessId);
+      if (error) fail("setProvisionalScore", error);
+    },
+
+    async guessValues(questionId) {
+      const rows = await fetchAll("guessValues", (from, to) =>
+        db.from("guesses").select("value").eq("question_id", questionId).order("id").range(from, to),
+      );
+      return rows.map((r) => r.value);
+    },
+
+    async guessCounts(questionIds) {
+      const entries = await Promise.all(
+        questionIds.map(async (id) => {
+          const { count, error } = await db
+            .from("guesses")
+            .select("id", { count: "exact", head: true })
+            .eq("question_id", id);
+          if (error) fail("guessCounts", error);
+          return [id, count ?? 0] as const;
+        }),
+      );
+      return Object.fromEntries(entries);
+    },
+
+    async guessesForQuestion(questionId) {
+      return fetchAll("guessesForQuestion", (from, to) =>
+        db.from("guesses").select("*").eq("question_id", questionId).order("id").range(from, to),
+      );
+    },
+
+    async playerGuesses(playerId, questionIds) {
+      if (questionIds.length === 0) return [];
+      const { data, error } = await db
+        .from("guesses")
+        .select("*")
+        .eq("player_id", playerId)
+        .in("question_id", [...questionIds]);
+      if (error) fail("playerGuesses", error);
+      return data ?? [];
+    },
+
+    async saveFinalScores(guesses) {
+      for (const batch of chunks(guesses, 500)) {
+        const { error } = await db.from("guesses").upsert([...batch], { onConflict: "id" });
+        if (error) fail("saveFinalScores", error);
+      }
+    },
+
+    async questionStats(questionId) {
+      const { data, error } = await db
+        .from("median_cache")
+        .select("*")
+        .eq("question_id", questionId)
+        .maybeSingle();
+      if (error) fail("questionStats", error);
+      return data;
+    },
+
+    async saveQuestionStats(stats) {
+      const { error } = await db.from("median_cache").upsert(stats, { onConflict: "question_id" });
+      if (error) fail("saveQuestionStats", error);
+    },
+
+    async dayStats(date) {
+      const { data, error } = await db.from("day_cache").select("*").eq("game_date", date).maybeSingle();
+      if (error) fail("dayStats", error);
+      return data;
+    },
+
+    async saveDayStats(stats) {
+      const { error } = await db.from("day_cache").upsert(stats, { onConflict: "game_date" });
+      if (error) fail("saveDayStats", error);
+    },
+
+    async claimQuestionStatsRefresh(questionId, seenUpdatedAt, now) {
+      const { data, error } = await db
+        .from("median_cache")
+        .update({ updated_at: now.toISOString() })
+        .eq("question_id", questionId)
+        .eq("updated_at", seenUpdatedAt)
+        .select("question_id");
+      if (error) fail("claimQuestionStatsRefresh", error);
+      return (data ?? []).length > 0;
+    },
+
+    async claimDayStatsRefresh(date, seenUpdatedAt, now) {
+      const { data, error } = await db
+        .from("day_cache")
+        .update({ updated_at: now.toISOString() })
+        .eq("game_date", date)
+        .eq("updated_at", seenUpdatedAt)
+        .select("game_date");
+      if (error) fail("claimDayStatsRefresh", error);
+      return (data ?? []).length > 0;
+    },
+
+    async upsertDailyResults(rows) {
+      for (const batch of chunks(rows, 500)) {
+        const { error } = await db
+          .from("daily_results")
+          .upsert([...batch], { onConflict: "player_id,game_date" });
+        if (error) fail("upsertDailyResults", error);
+      }
+    },
+
+    async dailyTotals(date, minAnswered) {
+      const rows = await fetchAll("dailyTotals", (from, to) =>
+        db
+          .from("daily_results")
+          .select("total")
+          .eq("game_date", date)
+          .gte("answered", minAnswered)
+          .order("player_id")
+          .range(from, to),
+      );
+      return rows.map((r) => r.total);
+    },
+
+    async playerDailyResults(playerId) {
+      const { data, error } = await db
+        .from("daily_results")
+        .select("*")
+        .eq("player_id", playerId)
+        .order("game_date", { ascending: false })
+        .limit(1000);
+      if (error) fail("playerDailyResults", error);
+      return data ?? [];
+    },
+  };
+};

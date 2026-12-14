@@ -1,0 +1,228 @@
+import "server-only";
+import demoDays from "@/supabase/demo-questions.json";
+import {
+  LAUNCH_DATE,
+  daysBetween,
+  playerDays,
+  robustMedian,
+  scoreGuess,
+  type GameDate,
+} from "@/lib/game";
+import type { DailyResult, DayStats, Guess, Question, QuestionStats, Store } from "./types";
+
+/**
+ * In-memory store for local development without Supabase. Data lives until the
+ * dev server restarts. The given days repeat forever, and each day comes
+ * with a fake crowd so the reveal and percentiles have something to show.
+ */
+
+export interface ScheduledQuestion {
+  prompt: string;
+  unit: string;
+  actual_answer: number;
+  min_valid: number;
+  max_valid: number;
+}
+
+const FAKE_CROWD = 120;
+
+const mulberry32 = (seed: number) => () => {
+  let t = (seed += 0x6d2b79f5);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const hash = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+
+/** Normal(0,1) via Box-Muller. */
+const gaussian = (rand: () => number) =>
+  Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+
+interface MemoryState {
+  questions: Map<string, Question>;
+  seededDates: Set<GameDate>;
+  guesses: Map<string, Guess>;
+  questionStats: Map<string, QuestionStats>;
+  dayStats: Map<GameDate, DayStats>;
+  dailyResults: Map<string, DailyResult>;
+}
+
+const globalState = globalThis as typeof globalThis & { __medianMemory?: MemoryState };
+
+const state: MemoryState = (globalState.__medianMemory ??= {
+  questions: new Map(),
+  seededDates: new Set(),
+  guesses: new Map(),
+  questionStats: new Map(),
+  dayStats: new Map(),
+  dailyResults: new Map(),
+});
+
+const resultKey = (playerId: string, date: GameDate) => `${playerId}|${date}`;
+
+const seedDate = (days: ScheduledQuestion[][], date: GameDate) => {
+  if (state.seededDates.has(date)) return;
+  state.seededDates.add(date);
+
+  const index = (((daysBetween(LAUNCH_DATE, date) % days.length) + days.length) % days.length);
+  const questions = days[index].map(
+    (q, i): Question => ({ id: `mem-${date}-${i + 1}`, game_date: date, position: i + 1, voided: false, ...q }),
+  );
+
+  // A fake crowd: log-normal guesses, centered somewhere near (but not on) the truth.
+  const rand = mulberry32(hash(date));
+  const guesses: Guess[] = [];
+  for (const q of questions) {
+    state.questions.set(q.id, q);
+    const bias = Math.exp(gaussian(rand) * 0.5);
+    const values: number[] = [];
+    for (let p = 0; p < FAKE_CROWD; p++) {
+      const spread = p % 25 === 0 ? 4 : 0.7; // a few trolls
+      const raw = Math.round(q.actual_answer * bias * Math.exp(gaussian(rand) * spread));
+      values.push(Math.min(q.max_valid, Math.max(q.min_valid, raw)));
+    }
+    const median = robustMedian(values);
+    values.forEach((value, p) => {
+      guesses.push({
+        id: `mem-guess-${q.id}-${p}`,
+        question_id: q.id,
+        player_id: `crowd-${p}`,
+        value,
+        provisional_score: scoreGuess(value, median),
+        final_score: null,
+        created_at: new Date().toISOString(),
+      });
+    });
+  }
+  for (const g of guesses) state.guesses.set(g.id, g);
+
+  const scored = guesses.map((g) => ({ ...g, score: g.provisional_score ?? 0 }));
+  for (const day of playerDays(scored, new Set())) {
+    state.dailyResults.set(resultKey(day.player_id, date), { ...day, game_date: date, locked: false });
+  }
+};
+
+const dateFromQuestionId = (id: string): GameDate | null =>
+  /^mem-(\d{4}-\d{2}-\d{2})-[1-5]$/.exec(id)?.[1] ?? null;
+
+const guessesWhere = (pred: (g: Guess) => boolean) => [...state.guesses.values()].filter(pred);
+
+/**
+ * `days` defaults to the made-up demo questions, which are never scheduled. The
+ * real schedule is not in the repo; see `localSchedule` in ./index.ts.
+ */
+export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays): Store => ({
+  async questionsForDate(date) {
+    seedDate(days, date);
+    return [...state.questions.values()]
+      .filter((q) => q.game_date === date)
+      .sort((a, b) => a.position - b.position);
+  },
+
+  async question(id) {
+    const date = dateFromQuestionId(id);
+    if (!date) return null;
+    seedDate(days, date);
+    return state.questions.get(id) ?? null;
+  },
+
+  async questionDates(from, to) {
+    // Days repeat forever, but only days someone has visited have data.
+    return [...state.seededDates].filter((d) => d >= from && d < to).sort();
+  },
+
+  async insertGuess(guess) {
+    const dup = guessesWhere(
+      (g) => g.player_id === guess.player_id && g.question_id === guess.question_id,
+    );
+    if (dup.length > 0) return "duplicate";
+    const row: Guess = {
+      ...guess,
+      id: crypto.randomUUID(),
+      provisional_score: null,
+      final_score: null,
+      created_at: new Date().toISOString(),
+    };
+    state.guesses.set(row.id, row);
+    return row;
+  },
+
+  async setProvisionalScore(guessId, score) {
+    const g = state.guesses.get(guessId);
+    if (g) g.provisional_score = score;
+  },
+
+  async guessValues(questionId) {
+    return guessesWhere((g) => g.question_id === questionId).map((g) => g.value);
+  },
+
+  async guessCounts(questionIds) {
+    return Object.fromEntries(
+      questionIds.map((id) => [id, guessesWhere((g) => g.question_id === id).length]),
+    );
+  },
+
+  async guessesForQuestion(questionId) {
+    return guessesWhere((g) => g.question_id === questionId).map((g) => ({ ...g }));
+  },
+
+  async playerGuesses(playerId, questionIds) {
+    const ids = new Set(questionIds);
+    return guessesWhere((g) => g.player_id === playerId && ids.has(g.question_id)).map((g) => ({ ...g }));
+  },
+
+  async saveFinalScores(guesses) {
+    for (const g of guesses) state.guesses.set(g.id, { ...g });
+  },
+
+  async questionStats(questionId) {
+    const s = state.questionStats.get(questionId);
+    return s ? { ...s } : null; // copies, like a real database read
+  },
+
+  async saveQuestionStats(stats) {
+    state.questionStats.set(stats.question_id, stats);
+  },
+
+  async dayStats(date) {
+    const s = state.dayStats.get(date);
+    return s ? { ...s } : null;
+  },
+
+  async saveDayStats(stats) {
+    state.dayStats.set(stats.game_date, stats);
+  },
+
+  async claimQuestionStatsRefresh(questionId, seenUpdatedAt, now) {
+    const s = state.questionStats.get(questionId);
+    if (!s || s.updated_at !== seenUpdatedAt) return false;
+    s.updated_at = now.toISOString();
+    return true;
+  },
+
+  async claimDayStatsRefresh(date, seenUpdatedAt, now) {
+    const s = state.dayStats.get(date);
+    if (!s || s.updated_at !== seenUpdatedAt) return false;
+    s.updated_at = now.toISOString();
+    return true;
+  },
+
+  async upsertDailyResults(rows) {
+    for (const r of rows) state.dailyResults.set(resultKey(r.player_id, r.game_date), { ...r });
+  },
+
+  async dailyTotals(date, minAnswered) {
+    return [...state.dailyResults.values()]
+      .filter((r) => r.game_date === date && r.answered >= minAnswered)
+      .map((r) => r.total);
+  },
+
+  async playerDailyResults(playerId) {
+    return [...state.dailyResults.values()].filter((r) => r.player_id === playerId);
+  },
+});
