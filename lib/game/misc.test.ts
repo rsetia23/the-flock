@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateGuess } from "./validation";
 import { streakOf } from "./streak";
-import { shareText, teaserPrompt } from "./share";
+import { finalShareText, shareText, teaserPrompt } from "./share";
 import { playerDays } from "./totals";
 import { formatCompact, formatNumber } from "./format";
 
@@ -90,6 +90,23 @@ describe("shareText", () => {
   it("skips a 1-day streak and an unknown rank", () => {
     const text = shareText({ puzzle: 1, total: 80, maxTotal: 100, marks: ["herd"], url: "x", topPercent: null, streak: 1 });
     expect(text).toBe("The Flock #1 · 80/100\n⬛\nx");
+  });
+
+  it("holds back the total and pending marks while the flock is small", () => {
+    expect(
+      shareText({ puzzle: 2, total: null, maxTotal: 500, marks: ["pending", "pending", "herd", "pending", "voided"], url: "x" }),
+    ).toBe("The Flock #2 · 🐑 early sheep\n❔❔⬛❔➖\nx");
+  });
+
+  it("shares a locked day with its final rank and today's link", () => {
+    const base = { puzzle: 3, total: 412, maxTotal: 500, marks: ["bellwether", "bellwether", "flock", "herd", "voided"] as const, url: "https://x", players: 1432 };
+    expect(finalShareText({ ...base, topPercent: 8 })).toBe(
+      "The Flock #3 · final 412/500\n🟧🟧🟩⬛➖\nTop 8% of 1,432 sheep\n🐑 Today's flock is grazing: https://x",
+    );
+    expect(finalShareText({ ...base, topPercent: 60 })).toBe(
+      "The Flock #3 · final 412/500\n🟧🟧🟩⬛➖\n🐑 Today's flock is grazing: https://x",
+    );
+    expect(finalShareText({ ...base, topPercent: null }).split("\n")).toHaveLength(3);
   });
 
   it("clips a long teaser", () => {

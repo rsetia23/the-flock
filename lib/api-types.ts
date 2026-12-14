@@ -36,6 +36,8 @@ export interface YesterdayRecap {
   topPercent: number | null;
   /** Sheep who finished that day. */
   players: number;
+  /** Share text for the locked result: total, tiles, rank. No prompts or answers. */
+  shareText: string;
 }
 
 export interface MoveNotice {
@@ -53,8 +55,9 @@ export interface RevealResponse {
   prompt: string;
   unit: string;
   guess: number;
-  score: number;
-  tier: TierId;
+  /** Null while the question has fewer than SCORE_THRESHOLD guesses. */
+  score: number | null;
+  tier: TierId | null;
   median: number;
   actual: number;
   histogram: Histogram;
@@ -73,8 +76,9 @@ export interface ResultsQuestion {
   prompt: string;
   unit: string;
   guess: number;
-  score: number;
-  tier: TierId;
+  /** Null while the question has fewer than SCORE_THRESHOLD guesses. */
+  score: number | null;
+  tier: TierId | null;
   voided: boolean;
 }
 
@@ -82,9 +86,10 @@ export interface ResultsResponse {
   puzzle: number;
   date: string;
   questions: ResultsQuestion[];
-  total: number;
+  /** Null while any counted question's score is held back. */
+  total: number | null;
   maxTotal: number;
-  overallTier: TierId;
+  overallTier: TierId | null;
   /** "Top X% today". Null while too few sheep have finished. */
   topPercent: number | null;
   /** Today's totals as a hill (see scoreHill), shown with the rank. Null while too few sheep have finished. */

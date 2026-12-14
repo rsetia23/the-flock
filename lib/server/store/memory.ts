@@ -65,7 +65,7 @@ const state: MemoryState = (globalState.__medianMemory ??= {
 
 const resultKey = (playerId: string, date: GameDate) => `${playerId}|${date}`;
 
-const seedDate = (days: ScheduledQuestion[][], date: GameDate) => {
+const seedDate = (days: ScheduledQuestion[][], date: GameDate, crowd: number) => {
   if (state.seededDates.has(date)) return;
   state.seededDates.add(date);
 
@@ -81,11 +81,12 @@ const seedDate = (days: ScheduledQuestion[][], date: GameDate) => {
     state.questions.set(q.id, q);
     const bias = Math.exp(gaussian(rand) * 0.5);
     const values: number[] = [];
-    for (let p = 0; p < FAKE_CROWD; p++) {
+    for (let p = 0; p < crowd; p++) {
       const spread = p % 25 === 0 ? 4 : 0.7; // a few trolls
       const raw = Math.round(q.actual_answer * bias * Math.exp(gaussian(rand) * spread));
       values.push(Math.min(q.max_valid, Math.max(q.min_valid, raw)));
     }
+    if (values.length === 0) continue;
     const median = robustMedian(values);
     values.forEach((value, p) => {
       guesses.push({
@@ -115,10 +116,12 @@ const guessesWhere = (pred: (g: Guess) => boolean) => [...state.guesses.values()
 /**
  * `days` defaults to the made-up demo questions, which are never scheduled. The
  * real schedule is not in the repo; see `localSchedule` in ./index.ts.
+ * `crowd` is how many fake sheep each day starts with (0 to play as the first sheep).
+ * Days are seeded once per process, so the first store to touch a date sets its crowd.
  */
-export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays): Store => ({
+export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays, crowd = FAKE_CROWD): Store => ({
   async questionsForDate(date) {
-    seedDate(days, date);
+    seedDate(days, date, crowd);
     return [...state.questions.values()]
       .filter((q) => q.game_date === date)
       .sort((a, b) => a.position - b.position);
@@ -127,7 +130,7 @@ export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays): Store
   async question(id) {
     const date = dateFromQuestionId(id);
     if (!date) return null;
-    seedDate(days, date);
+    seedDate(days, date, crowd);
     return state.questions.get(id) ?? null;
   },
 
