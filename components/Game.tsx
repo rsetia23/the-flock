@@ -8,6 +8,7 @@ import { QuestionScreen } from "./QuestionScreen";
 import { ResultsScreen } from "./ResultsScreen";
 import { RevealScreen } from "./RevealScreen";
 import { Sheep } from "./Sheep";
+import { YesterdayRecap } from "./YesterdayRecap";
 
 type View =
   | { kind: "loading" }
@@ -115,6 +116,8 @@ export function Game() {
       <Header puzzle={today?.puzzle} />
 
       {today?.move && <MoveNotice move={today.move} />}
+
+      {today?.yesterday && view.kind !== "loading" && <YesterdayRecap recap={today.yesterday} />}
 
       {(view.kind === "question" || view.kind === "reveal") && <Progress bars={bars} current={currentNumber} />}
 

@@ -37,16 +37,21 @@ function Countdown({ to }: { to: string }) {
   );
 }
 
+/** Phones with a share sheet get "Share"; everywhere else the button copies. */
+const hasShareSheet = () =>
+  window.matchMedia("(pointer: coarse)").matches && typeof navigator.share === "function";
+
 const chip = "rounded-full border-[2.5px] border-ink bg-card px-3 py-1 font-display text-sm font-semibold shadow-sticker-sm";
 
 export function ResultsScreen({ results }: { results: ResultsResponse }) {
   const [copy, setCopy] = useState<CopyState>("idle");
+  // Only mounted after /api/results loads (client-side), so this can't cause a hydration mismatch.
+  const [shareSheet] = useState(hasShareSheet);
   const overall = tierById(results.overallTier);
 
   const share = async () => {
     const text = results.shareText;
-    const mobile = window.matchMedia("(pointer: coarse)").matches;
-    if (mobile && typeof navigator.share === "function") {
+    if (shareSheet) {
       try {
         await navigator.share({ text });
         setCopy("shared");
@@ -85,7 +90,7 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
           <p className="mt-3 text-xs text-muted">
             {results.early &&
               `The flock is still small, so ranks show once ${EARLY_SHEEP_THRESHOLD} sheep have grazed. `}
-            Your score can still shift as more sheep play today.
+            Your score and rank can still shift as more sheep play today. Come back tomorrow to see where you finished.
           </p>
         )}
       </section>
@@ -120,7 +125,7 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
           {results.shareText}
         </pre>
         <button type="button" onClick={share} className="btn btn-primary h-14 text-xl">
-          {copy === "copied" ? "Copied!" : copy === "shared" ? "Shared!" : "Copy result"}
+          {copy === "copied" ? "Copied!" : copy === "shared" ? "Shared!" : shareSheet ? "Share result" : "Copy result"}
         </button>
         <p className="text-center text-sm empty:hidden" role="status">
           {copy === "failed" ? "Couldn't reach the clipboard. Select the text above to copy it." : null}

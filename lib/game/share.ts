@@ -8,11 +8,47 @@ export interface ShareInput {
   maxTotal: number;
   marks: readonly ShareMark[];
   url: string;
+  /** "Top X% today". Left out while null (early sheep) or outside the top half. */
+  topPercent?: number | null;
+  /** Shown from 2 days up; a 1-day streak isn't worth the line. */
+  streak?: number;
+  /** One of today's prompts, to get friends guessing. Never an answer. */
+  teaser?: string | null;
 }
 
 const VOIDED_EMOJI = "➖";
+/** Rank only goes in the share text when it's worth bragging about. */
+export const SHARE_RANK_MAX_TOP_PERCENT = 50;
+const MAX_TEASER_LENGTH = 110;
 
-export const shareText = ({ puzzle, total, maxTotal, marks, url }: ShareInput): string => {
+const clip = (text: string, max: number) => {
+  const t = text.trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
+};
+
+export const shareText = ({ puzzle, total, maxTotal, marks, url, topPercent, streak, teaser }: ShareInput): string => {
   const row = marks.map((m) => (m === "voided" ? VOIDED_EMOJI : tierById(m).emoji)).join("");
-  return `The Flock #${puzzle} · ${total}/${maxTotal}\n${row}\n${url}`;
+  const brag = [
+    topPercent != null && topPercent <= SHARE_RANK_MAX_TOP_PERCENT ? `Top ${topPercent}% today` : null,
+    streak != null && streak >= 2 ? `🧶 ${streak}-day streak` : null,
+  ].filter((s): s is string => s !== null);
+  const lines = [`The Flock #${puzzle} · ${total}/${maxTotal}`, row];
+  if (brag.length > 0) lines.push(brag.join(" · "));
+  if (teaser && teaser.trim()) lines.push("", `🐑 "${clip(teaser, MAX_TEASER_LENGTH)}" What would the flock guess?`);
+  lines.push(url);
+  return lines.join("\n");
+};
+
+/**
+ * The prompt to tease in the share text: the player's best-scoring counted
+ * question (first one on ties), so they're showing off one they nailed.
+ */
+export const teaserPrompt = (
+  rows: readonly { prompt: string; score: number; voided: boolean }[],
+): string | null => {
+  let best: { prompt: string; score: number } | null = null;
+  for (const r of rows) {
+    if (!r.voided && (best === null || r.score > best.score)) best = r;
+  }
+  return best?.prompt ?? null;
 };

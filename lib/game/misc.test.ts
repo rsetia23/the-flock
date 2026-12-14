@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateGuess } from "./validation";
 import { streakOf } from "./streak";
-import { shareText } from "./share";
+import { shareText, teaserPrompt } from "./share";
 import { playerDays } from "./totals";
 import { formatCompact, formatNumber } from "./format";
 
@@ -61,6 +61,59 @@ describe("shareText", () => {
     expect(
       shareText({ puzzle: 1, total: 80, maxTotal: 400, marks: ["voided", "straggler", "lost", "lost", "lost"], url: "x" }),
     ).toBe("The Flock #1 · 80/400\n➖⬜🔲🔲🔲\nx");
+  });
+
+  it("adds rank, streak and a teaser question", () => {
+    expect(
+      shareText({
+        puzzle: 3,
+        total: 412,
+        maxTotal: 500,
+        marks: ["bellwether", "bellwether", "flock", "herd", "flock"],
+        url: "https://x",
+        topPercent: 12,
+        streak: 9,
+        teaser: "How many bones are in a giraffe's neck?",
+      }),
+    ).toBe(
+      "The Flock #3 · 412/500\n🟧🟧🟩⬛🟩\nTop 12% today · 🧶 9-day streak\n\n" +
+        '🐑 "How many bones are in a giraffe\'s neck?" What would the flock guess?\nhttps://x',
+    );
+  });
+
+  it("leaves out a rank outside the top half", () => {
+    const base = { puzzle: 1, total: 80, maxTotal: 100, marks: ["herd"] as const, url: "x", streak: 3 };
+    expect(shareText({ ...base, topPercent: 50 })).toContain("Top 50% today · 🧶 3-day streak");
+    expect(shareText({ ...base, topPercent: 51 })).toBe("The Flock #1 · 80/100\n⬛\n🧶 3-day streak\nx");
+  });
+
+  it("skips a 1-day streak and an unknown rank", () => {
+    const text = shareText({ puzzle: 1, total: 80, maxTotal: 100, marks: ["herd"], url: "x", topPercent: null, streak: 1 });
+    expect(text).toBe("The Flock #1 · 80/100\n⬛\nx");
+  });
+
+  it("clips a long teaser", () => {
+    const text = shareText({ puzzle: 1, total: 0, maxTotal: 100, marks: ["lost"], url: "x", teaser: "a".repeat(300) });
+    const teaser = text.split("\n")[3];
+    expect(teaser.length).toBeLessThan(160);
+    expect(teaser).toContain("…");
+  });
+});
+
+describe("teaserPrompt", () => {
+  it("picks the best counted question, first on ties", () => {
+    expect(
+      teaserPrompt([
+        { prompt: "a", score: 50, voided: false },
+        { prompt: "b", score: 90, voided: true },
+        { prompt: "c", score: 70, voided: false },
+        { prompt: "d", score: 70, voided: false },
+      ]),
+    ).toBe("c");
+  });
+
+  it("is null when everything was voided", () => {
+    expect(teaserPrompt([{ prompt: "a", score: 10, voided: true }])).toBeNull();
   });
 });
 

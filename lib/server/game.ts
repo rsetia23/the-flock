@@ -20,12 +20,13 @@ import {
   shareText,
   streakOf,
   scoreHill,
+  teaserPrompt,
   tierOf,
   topPercent,
   validateGuess,
   type GameDate,
 } from "@/lib/game";
-import type { ApiError, ResultsResponse, RevealResponse, TodayResponse } from "@/lib/api-types";
+import type { ApiError, ResultsResponse, RevealResponse, TodayResponse, YesterdayRecap } from "@/lib/api-types";
 import type { DayStats, Guess, Question, QuestionStats, Store } from "./store";
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; status: number; error: ApiError };
@@ -174,15 +175,43 @@ const visibleQuestion = async (store: Store, questionId: string, today: GameDate
   return q && q.game_date <= today ? q : null;
 };
 
+/**
+ * How the player finished yesterday, once the end-of-day job has locked it.
+ * Null if they didn't play every question yesterday, or it isn't final yet.
+ * Totals and rank only: no answers or per-question crowd data.
+ */
+const yesterdayRecap = async (store: Store, playerId: string, today: GameDate): Promise<YesterdayRecap | null> => {
+  const date = addDays(today, -1);
+  const history = await store.playerDailyResults(playerId);
+  const mine = history.find((r) => r.game_date === date);
+  if (!mine || !mine.locked || mine.answered < QUESTIONS_PER_DAY) return null;
+  const [day, questions] = await Promise.all([store.dayStats(date), store.questionsForDate(date)]);
+  if (!day?.final) return null;
+  const ranked = day.player_count >= EARLY_SHEEP_THRESHOLD;
+  return {
+    puzzle: puzzleNumber(date),
+    date,
+    total: mine.total,
+    maxTotal: maxTotalFor(questions),
+    topPercent: ranked ? topPercent(percentBelow(mine.total, day.total_counts)) : null,
+    players: day.player_count,
+  };
+};
+
 // ---------------------------------------------------------------- API
 
 export const getToday = async (store: Store, playerId: string, now: Date): Promise<TodayResponse> => {
   const date = gameDateOf(now);
   const questions = await store.questionsForDate(date);
   const ids = questions.map((q) => q.id);
-  const [counts, mine] = await Promise.all([store.guessCounts(ids), store.playerGuesses(playerId, ids)]);
+  const [counts, mine, yesterday] = await Promise.all([
+    store.guessCounts(ids),
+    store.playerGuesses(playerId, ids),
+    yesterdayRecap(store, playerId, date),
+  ]);
   const answered = new Set(mine.map((g) => g.question_id));
   return {
+    yesterday,
     puzzle: puzzleNumber(date),
     date,
     nextPuzzleAt: nextGameDayStart(now).toISOString(),
@@ -297,6 +326,8 @@ export const getResults = async (
   const completed = history.filter((r) => r.answered >= QUESTIONS_PER_DAY).map((r) => r.game_date);
   const showTop = !early && day.player_count >= EARLY_SHEEP_THRESHOLD;
   const puzzle = puzzleNumber(date);
+  const top = showTop ? topPercent(percentBelow(total, day.total_counts)) : null;
+  const streak = streakOf([...completed, date], date);
 
   return ok({
     puzzle,
@@ -305,9 +336,9 @@ export const getResults = async (
     total,
     maxTotal,
     overallTier: overallTierOf(counted.map((r) => r.score)).id,
-    topPercent: showTop ? topPercent(percentBelow(total, day.total_counts)) : null,
+    topPercent: top,
     hill: showTop ? { heights: scoreHill(day.total_counts, maxTotal), players: day.player_count } : null,
-    streak: streakOf([...completed, date], date),
+    streak,
     locked,
     early,
     shareText: shareText({
@@ -316,6 +347,9 @@ export const getResults = async (
       maxTotal,
       marks: rows.map((r) => (r.voided ? "voided" : r.tier)),
       url: siteUrl,
+      topPercent: top,
+      streak,
+      teaser: teaserPrompt(rows),
     }),
     nextPuzzleAt: nextGameDayStart(now).toISOString(),
   });

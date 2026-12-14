@@ -33,7 +33,8 @@ test("plays all five questions and shows the results", async ({ page }) => {
   await answer(page, "50", "See today's results");
 
   await expect(page.getByText("today's flock")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Copy result" })).toBeVisible();
+  // "Share result" where the phone's share sheet opens, "Copy result" elsewhere.
+  await expect(page.getByRole("button", { name: /^(Share|Copy) result$/ })).toBeVisible();
   await expect(page.getByLabel("Share text preview")).toContainText("The Flock");
 });
 
