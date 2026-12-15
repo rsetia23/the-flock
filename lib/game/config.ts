@@ -11,10 +11,12 @@ export const MAX_QUESTION_SCORE = 100;
 export const EARLY_SHEEP_THRESHOLD = 20;
 
 /**
- * Below this many guesses a question's score is held back: with a tiny crowd
- * the median is mostly your own guess, so the first sheep would score 100.
+ * A tiny crowd's median is mostly your own guess (the first sheep would score 100),
+ * so the admin's estimate of the crowd counts as PRIOR_GUESSES pretend guesses.
+ * It loses one pretend guess per PRIOR_FADE_STEP real guesses: gone at 15.
  */
-export const SCORE_THRESHOLD = 10;
+export const PRIOR_GUESSES = 3;
+export const PRIOR_FADE_STEP = 5;
 
 /** The live median is recomputed at most this often. */
 export const STATS_TTL_MS = 30_000;

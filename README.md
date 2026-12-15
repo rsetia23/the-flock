@@ -27,6 +27,9 @@ Tailwind v4 · Supabase Postgres · Vercel (Functions, Cron) · Vitest · Playwr
 - **Troll-resistant scoring.** The crowd's answer is the median of the log of all
   guesses, after dropping interquartile-range outliers, so a handful of "999999999"
   guesses can't drag it ([`lib/game/scoring.ts`](lib/game/scoring.ts)).
+- **Even the first sheep gets a score.** The admin's guess at the crowd (`crowd_estimate`)
+  counts as 3 pretend guesses and fades out by 15 real ones, so early players get a fair
+  provisional score instead of a free 100 or a blank.
 - **Live but cheap.** Each question's median, histogram and score distribution are
   cached and recomputed at most every 30 seconds. A nightly cron job locks in final
   scores at midnight New York time, and it's safe to run twice across DST changes.
@@ -68,12 +71,14 @@ npm run e2e        # Playwright: builds, starts in demo mode on :3100, plays a f
 
 ## Set up Supabase
 
-1. Create a project, then run `supabase/migrations/0001_init.sql` in the SQL editor
-   (or `supabase db push`).
+1. Create a project, then run the files in `supabase/migrations/` in order in the SQL
+   editor (or `supabase db push`).
 2. Seed questions: write a schedule (an array of days, each an array of 5 questions
    shaped like `supabase/demo-questions.json`) somewhere **outside the repo**, then
    `node scripts/generate-seed.mjs <schedule.json> [YYYY-MM-DD]` writes the SQL next to
    it, starting at the launch date or the date you pass; run it in Supabase.
+   Every question needs a `crowd_estimate`: your guess at what the crowd will say (not
+   the real answer). Re-running the script on an already-seeded schedule fills these in.
 3. Copy `.env.example` to `.env.local` and fill in `SUPABASE_URL`,
    `SUPABASE_SERVICE_ROLE_KEY`, `PLAYER_COOKIE_SECRET`, `CRON_SECRET`.
 

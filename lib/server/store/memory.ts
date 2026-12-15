@@ -20,6 +20,8 @@ export interface ScheduledQuestion {
   prompt: string;
   unit: string;
   actual_answer: number;
+  /** The admin's guess at the crowd's median. Early scores start from it. */
+  crowd_estimate?: number | null;
   min_valid: number;
   max_valid: number;
 }
@@ -71,7 +73,14 @@ const seedDate = (days: ScheduledQuestion[][], date: GameDate, crowd: number) =>
 
   const index = (((daysBetween(LAUNCH_DATE, date) % days.length) + days.length) % days.length);
   const questions = days[index].map(
-    (q, i): Question => ({ id: `mem-${date}-${i + 1}`, game_date: date, position: i + 1, voided: false, ...q }),
+    (q, i): Question => ({
+      id: `mem-${date}-${i + 1}`,
+      game_date: date,
+      position: i + 1,
+      voided: false,
+      ...q,
+      crowd_estimate: q.crowd_estimate ?? null,
+    }),
   );
 
   // A fake crowd: log-normal guesses, centered somewhere near (but not on) the truth.

@@ -92,12 +92,6 @@ describe("shareText", () => {
     expect(text).toBe("The Flock #1 · 80/100\n⬛\nx");
   });
 
-  it("holds back the total and pending marks while the flock is small", () => {
-    expect(
-      shareText({ puzzle: 2, total: null, maxTotal: 500, marks: ["pending", "pending", "herd", "pending", "voided"], url: "x" }),
-    ).toBe("The Flock #2 · 🐑 early sheep\n❔❔⬛❔➖\nx");
-  });
-
   it("shares a locked day with its final rank and today's link", () => {
     const base = { puzzle: 3, total: 412, maxTotal: 500, marks: ["bellwether", "bellwether", "flock", "herd", "voided"] as const, url: "https://x", players: 1432 };
     expect(finalShareText({ ...base, topPercent: 8 })).toBe(

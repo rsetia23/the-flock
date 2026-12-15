@@ -7,6 +7,8 @@ export interface Question {
   prompt: string;
   unit: string;
   actual_answer: number;
+  /** The admin's guess at the crowd's median: early scores start from it. Never sent to players. */
+  crowd_estimate: number | null;
   min_valid: number;
   max_valid: number;
   voided: boolean;

@@ -1,4 +1,4 @@
-import { TROLL_FILTER_MIN_GUESSES } from "./config";
+import { PRIOR_FADE_STEP, PRIOR_GUESSES, TROLL_FILTER_MIN_GUESSES } from "./config";
 
 /**
  * Score a guess against the crowd median, 0 to 100, on a log scale so that
@@ -27,3 +27,15 @@ export const robustMedian = (guesses: readonly number[]): number => {
   const mid = Math.floor(kept.length / 2);
   return Math.exp(kept.length % 2 === 1 ? kept[mid] : (kept[mid - 1] + kept[mid]) / 2);
 };
+
+/** How many pretend guesses the starting estimate is worth alongside this many real ones. */
+export const priorWeight = (realCount: number): number =>
+  Math.max(0, PRIOR_GUESSES - Math.floor(realCount / PRIOR_FADE_STEP));
+
+/**
+ * The crowd's answer: the robust median of the real guesses plus a few pretend
+ * guesses at `prior` (the admin's estimate of the crowd), which fade out as the
+ * flock grows. With no estimate it's just the real guesses.
+ */
+export const crowdMedian = (guesses: readonly number[], prior: number | null): number =>
+  robustMedian(prior === null ? guesses : [...guesses, ...Array<number>(priorWeight(guesses.length)).fill(prior)]);

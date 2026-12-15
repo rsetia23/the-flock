@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { HILL_BUCKETS, SCORE_THRESHOLD, startOfGameDate } from "@/lib/game";
+import { HILL_BUCKETS, addDays, scoreGuess, startOfGameDate } from "@/lib/game";
 import { describeFinalize, finalizePastDays, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
 import { createMemoryStore } from "./store/memory";
 
@@ -170,37 +170,73 @@ describe("a small flock", () => {
     return reveals;
   };
 
-  it("holds back the first sheep's scores, total and tiles", async () => {
-    const [first] = await play("first", 1000);
-    expect(first.score).toBeNull();
-    expect(first.tier).toBeNull();
+  it("scores the first sheep against the admin's crowd estimate, not the answer or a free 100", async () => {
+    const reveals = await play("first", 1000);
+    for (const r of reveals) {
+      const row = await empty.question(r.questionId);
+      const estimate = row?.crowd_estimate ?? 0;
+      expect(r.median).toBeCloseTo(estimate);
+      expect(r.score).toBe(scoreGuess(1000, estimate));
+    }
+    // The giraffe question: the flock is expected to guess far above the real 7.
+    expect(reveals[1].median).not.toBeCloseTo(reveals[1].actual);
+    const [first] = reveals;
+    expect(first.score).toBeLessThan(100);
+    expect(first.early).toBe(true);
+    expect(first.provisional).toBe(true);
     expect(first.percentile).toBeNull();
-    expect(first.actual).toBeGreaterThan(0); // the reveal itself still shows
 
     const res = await getResults(empty, "first", at(date, 10), "https://x");
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.data.total).toBeNull();
-    expect(res.data.overallTier).toBeNull();
-    expect(res.data.questions.every((q) => q.score === null && q.tier === null)).toBe(true);
-    expect(res.data.shareText.split("\n").slice(0, 2)).toEqual([`The Flock #${res.data.puzzle} · 🐑 early sheep`, "❔❔❔❔❔"]);
-    expect(res.data.shareText).not.toMatch(/\d+\/500/);
+    expect(res.data.early).toBe(true);
+    expect(res.data.total).toBe(res.data.questions.reduce((sum, q) => sum + q.score, 0));
+    expect(res.data.shareText.split("\n")[0]).toBe(`The Flock #${res.data.puzzle} · ${res.data.total}/500`);
+    expect(res.data.topPercent).toBeNull();
   });
 
-  it("shows scores against the live median once the flock is big enough", async () => {
-    for (let i = 1; i < SCORE_THRESHOLD - 1; i++) await play(`sheep-${i}`, 10);
-    const [last] = await play("tenth", 10, 11);
-    expect(last.score).toBe(100); // 9 of 10 sheep guessed 10
+  it("hands over to the real flock by 15 sheep, live and final", async () => {
+    for (let i = 1; i < 14; i++) await play(`sheep-${i}`, 10);
+    const [last] = await play("fifteenth", 10, 11);
+    expect(last.median).toBeCloseTo(10); // the estimate no longer counts
+    expect(last.score).toBe(100);
 
-    // The first sheep's 1000 was a 100 when it was alone; now it's far from the flock.
+    // The first sheep's 1000 is now far from the flock.
     const res = await getResults(empty, "first", at(date, 12), "https://x");
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.data.total).toBe(0);
     expect(res.data.overallTier).toBe("lost");
-    expect(res.data.shareText.split("\n")[0]).toBe(`The Flock #${res.data.puzzle} · 0/500`);
-    const reveal = await getReveal(empty, "first", res.data.questions[0].questionId, at(date, 12));
-    expect(reveal.ok && reveal.data.score).toBe(0);
+
+    await finalizePastDays(empty, at(addDays(date, 1), 0.1));
+    const reveal = await getReveal(empty, "fifteenth", last.questionId, at(addDays(date, 1), 1));
+    expect(reveal.ok && reveal.data.score).toBe(100);
+    expect(reveal.ok && reveal.data.provisional).toBe(false);
+  });
+
+  it("never sends the crowd estimate to players", async () => {
+    const res = await getReveal(empty, "first", (await getToday(empty, "first", at(date, 12), "https://x")).questions[0].id, at(date, 12));
+    expect(res.ok && Object.keys(res.data)).not.toContain("crowd_estimate");
+  });
+
+  it("falls back to the real guesses alone when a question has no estimate", async () => {
+    const fresh = createMemoryStore(undefined, 0);
+    const day = "2027-12-02";
+    const [q] = (await getToday(fresh, "no-est", at(day, 9), "https://x")).questions;
+    const row = await fresh.question(q.id);
+    if (!row) throw new Error("missing question");
+    row.crowd_estimate = null; // memory store hands back its own row
+
+    const res = await submitGuess(fresh, "no-est", q.id, 321, at(day, 9));
+    expect(res.ok && res.data.median).toBeCloseTo(321);
+
+    // A row from a database without the column yet: the field is missing entirely.
+    const [, q2] = (await getToday(fresh, "no-col", at(day, 9), "https://x")).questions;
+    const row2 = await fresh.question(q2.id);
+    if (!row2) throw new Error("missing question");
+    delete (row2 as Partial<typeof row2>).crowd_estimate;
+    const res2 = await submitGuess(fresh, "no-col", q2.id, 321, at(day, 9));
+    expect(res2.ok && res2.data.median).toBeCloseTo(321);
   });
 });
 
@@ -217,7 +253,7 @@ describe("voided questions", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.data.maxTotal).toBe(400);
-    const counted = res.data.questions.filter((r) => !r.voided).reduce((s, r) => s + (r.score ?? 0), 0);
+    const counted = res.data.questions.filter((r) => !r.voided).reduce((s, r) => s + r.score, 0);
     expect(res.data.total).toBe(counted);
     expect(res.data.shareText.split("\n")[0]).toBe(`The Flock #${res.data.puzzle} · ${counted}/400`);
     expect([...res.data.shareText.split("\n")[1]][2]).toBe("➖");
@@ -256,10 +292,10 @@ describe("score hill", () => {
   });
 
   it("stays hidden with the rank while the flock is small", async () => {
-    // Enough sheep for scores to show, too few for ranks.
+    // Too few sheep for ranks.
     const small = createMemoryStore(undefined, 0);
     const date = "2027-12-05";
-    for (let i = 0; i < SCORE_THRESHOLD + 2; i++) {
+    for (let i = 0; i < 12; i++) {
       const today = await getToday(small, `hill-${i}`, at(date, 9), "https://x");
       for (const q of today.questions) await submitGuess(small, `hill-${i}`, q.id, 100 + i, at(date, 9));
     }

@@ -30,6 +30,10 @@ export interface AdminQuestion {
   cacheStale: boolean;
   /** Only when the viewer has answered this question (or asked for spoilers). */
   actual: number | null;
+  /** The admin's crowd estimate. Same spoiler rule as `actual`. */
+  estimate: number | null;
+  /** No estimate set: early players are scored against each other alone. */
+  estimateMissing: boolean;
   myGuess: number | null;
   voided: boolean;
 }
@@ -79,6 +83,8 @@ export const adminDay = async (
         // Below the early-sheep threshold every reveal recomputes, so a lagging cache is expected and harmless.
         cacheStale: !cacheUsable || (cached.guess_count !== values.length && values.length >= EARLY_SHEEP_THRESHOLD),
         actual: spoilers || myGuess !== null ? q.actual_answer : null,
+        estimate: spoilers || myGuess !== null ? q.crowd_estimate : null,
+        estimateMissing: q.crowd_estimate === null,
         myGuess,
         voided: q.voided,
       };

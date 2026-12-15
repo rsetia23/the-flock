@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { robustMedian, scoreGuess } from "./scoring";
+import { crowdMedian, priorWeight, robustMedian, scoreGuess } from "./scoring";
 
 describe("scoreGuess", () => {
   it("is 100 for an exact match", () => {
@@ -68,5 +68,41 @@ describe("robustMedian", () => {
 
   it("throws on no guesses", () => {
     expect(() => robustMedian([])).toThrow();
+  });
+});
+
+describe("priorWeight", () => {
+  it("fades from 3 pretend guesses to none at 15 real ones", () => {
+    expect([0, 1, 4, 5, 9, 10, 14, 15, 200].map(priorWeight)).toEqual([3, 3, 3, 2, 2, 1, 1, 0, 0]);
+  });
+});
+
+describe("crowdMedian", () => {
+  it("is the starting estimate when only one sheep has guessed", () => {
+    expect(crowdMedian([500], 50)).toBeCloseTo(50);
+  });
+
+  it("so the first sheep doesn't get a free 100", () => {
+    expect(scoreGuess(500, crowdMedian([500], 50))).toBe(0);
+  });
+
+  it("follows the real crowd once it outnumbers the estimate", () => {
+    const crowd = [80, 90, 100, 110, 120, 95, 105];
+    expect(crowdMedian(crowd, 10)).toBeCloseTo(robustMedian([...crowd, 10, 10]));
+    expect(crowdMedian(crowd, 10)).toBeGreaterThan(80);
+  });
+
+  it("ignores the estimate entirely from 15 guesses", () => {
+    const crowd = Array.from({ length: 15 }, (_, i) => 100 + i);
+    expect(crowdMedian(crowd, 1)).toBeCloseTo(robustMedian(crowd));
+  });
+
+  it("is just the real guesses when there's no estimate", () => {
+    expect(crowdMedian([500], null)).toBeCloseTo(500);
+    expect(crowdMedian([10, 100, 1000], null)).toBeCloseTo(robustMedian([10, 100, 1000]));
+  });
+
+  it("can't be dragged far by one early troll", () => {
+    expect(crowdMedian([999_999_999], 100)).toBeCloseTo(100);
   });
 });
