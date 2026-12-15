@@ -55,15 +55,16 @@ export interface RevealResponse {
   prompt: string;
   unit: string;
   guess: number;
-  /** Null while the question has fewer than SCORE_THRESHOLD guesses. */
-  score: number | null;
-  tier: TierId | null;
+  /** Live until the end-of-day cron locks it; moves most while the flock is small. */
+  score: number;
+  tier: TierId;
   median: number;
   actual: number;
   histogram: Histogram;
   guessCount: number;
   /** "Closer than X% of sheep". Null while early sheep (< EARLY_SHEEP_THRESHOLD guesses). */
   percentile: number | null;
+  /** Under EARLY_SHEEP_THRESHOLD guesses: no percentile, and the score can still move a lot. */
   early: boolean;
   /** True until the end-of-day cron locks the score. */
   provisional: boolean;
@@ -76,9 +77,9 @@ export interface ResultsQuestion {
   prompt: string;
   unit: string;
   guess: number;
-  /** Null while the question has fewer than SCORE_THRESHOLD guesses. */
-  score: number | null;
-  tier: TierId | null;
+  /** Live until the end-of-day cron locks it; moves most while the flock is small. */
+  score: number;
+  tier: TierId;
   voided: boolean;
 }
 
@@ -86,10 +87,9 @@ export interface ResultsResponse {
   puzzle: number;
   date: string;
   questions: ResultsQuestion[];
-  /** Null while any counted question's score is held back. */
-  total: number | null;
+  total: number;
   maxTotal: number;
-  overallTier: TierId | null;
+  overallTier: TierId;
   /** "Top X% today". Null while too few sheep have finished. */
   topPercent: number | null;
   /** Today's totals as a hill (see scoreHill), shown with the rank. Null while too few sheep have finished. */

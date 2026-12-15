@@ -44,6 +44,13 @@ function QuestionCard({ q, now }: { q: AdminQuestion; now: Date }) {
       </h2>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {q.estimateMissing ? (
+          <Fact label="Crowd estimate">
+            <span className="text-flag">missing</span>
+          </Fact>
+        ) : (
+          q.estimate !== null && <Fact label="Crowd estimate">{formatNumber(q.estimate)}</Fact>
+        )}
         <Fact label="Guesses">{formatNumber(q.guessCount)}</Fact>
         <Fact label="Flock median">{q.median === null ? "—" : formatNumber(q.median)}</Fact>
         <Fact label="Last guess">{q.lastGuessAt ? time(q.lastGuessAt) : "—"}</Fact>

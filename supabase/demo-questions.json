@@ -1,9 +1,9 @@
 [
   [
-    { "prompt": "How many keys are on a full-size US computer keyboard?", "unit": "keys", "actual_answer": 104, "min_valid": 1, "max_valid": 100000 },
-    { "prompt": "How many bones are in a giraffe's neck?", "unit": "bones", "actual_answer": 7, "min_valid": 1, "max_valid": 100000 },
-    { "prompt": "How tall are the Golden Gate Bridge's towers above the water?", "unit": "feet", "actual_answer": 746, "min_valid": 1, "max_valid": 1000000 },
-    { "prompt": "How many colored stickers are on a standard Rubik's Cube?", "unit": "stickers", "actual_answer": 54, "min_valid": 1, "max_valid": 100000 },
-    { "prompt": "How many minutes of game clock are in a regulation NBA game?", "unit": "minutes", "actual_answer": 48, "min_valid": 1, "max_valid": 100000 }
+    { "prompt": "How many keys are on a full-size US computer keyboard?", "unit": "keys", "actual_answer": 104, "crowd_estimate": 100, "min_valid": 1, "max_valid": 100000 },
+    { "prompt": "How many bones are in a giraffe's neck?", "unit": "bones", "actual_answer": 7, "crowd_estimate": 25, "min_valid": 1, "max_valid": 100000 },
+    { "prompt": "How tall are the Golden Gate Bridge's towers above the water?", "unit": "feet", "actual_answer": 746, "crowd_estimate": 500, "min_valid": 1, "max_valid": 1000000 },
+    { "prompt": "How many colored stickers are on a standard Rubik's Cube?", "unit": "stickers", "actual_answer": 54, "crowd_estimate": 54, "min_valid": 1, "max_valid": 100000 },
+    { "prompt": "How many minutes of game clock are in a regulation NBA game?", "unit": "minutes", "actual_answer": 48, "crowd_estimate": 48, "min_valid": 1, "max_valid": 100000 }
   ]
 ]

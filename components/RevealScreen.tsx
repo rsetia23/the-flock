@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { RevealResponse } from "@/lib/api-types";
-import { EARLY_SHEEP_THRESHOLD, SCORE_THRESHOLD, formatNumber, tierById } from "@/lib/game";
+import { EARLY_SHEEP_THRESHOLD, formatNumber, tierById } from "@/lib/game";
 import { Flag } from "./Chrome";
 import { Meadow } from "./Meadow";
 import { Sheep } from "./Sheep";
@@ -26,7 +26,7 @@ function Stat({ label, value, unit, icon }: { label: string; value: number; unit
 }
 
 export function RevealScreen({ reveal, last, onNext }: Props) {
-  const tier = reveal.tier === null ? null : tierById(reveal.tier);
+  const tier = tierById(reveal.tier);
   const guesses = `${formatNumber(reveal.guessCount)} ${reveal.guessCount === 1 ? "guess" : "guesses"}`;
   const perfect = reveal.score === 100;
 
@@ -36,24 +36,24 @@ export function RevealScreen({ reveal, last, onNext }: Props) {
         <p className="line-clamp-2 text-sm text-muted">{reveal.prompt}</p>
         <div className="mt-2 flex items-end justify-between gap-3">
           <p className="animate-pop font-display leading-none" style={{ "--d": "100ms" } as CSSProperties}>
-            <span className="text-[56px] font-bold tabular-nums">{reveal.score ?? "?"}</span>
+            <span className="text-[56px] font-bold tabular-nums">{reveal.score}</span>
             <span className="text-xl font-semibold text-muted">/100</span>
           </p>
-          {tier && <TierBadge tier={tier} />}
+          <TierBadge tier={tier} />
         </div>
         <p className="mt-3 font-semibold">
           {reveal.voided
             ? "This question was voided. It won't count toward today's total."
-            : reveal.score === null
-              ? `Early sheep! Only ${guesses} so far. Your score lands once ${SCORE_THRESHOLD} sheep have grazed.`
-              : reveal.percentile !== null
-                ? `Closer than ${reveal.percentile}% of sheep`
-                : `Early sheep! Only ${guesses} so far. Percentiles appear at ${EARLY_SHEEP_THRESHOLD}.`}
+            : reveal.percentile !== null
+              ? `Closer than ${reveal.percentile}% of sheep`
+              : `Early sheep! Only ${guesses} so far. Percentiles appear at ${EARLY_SHEEP_THRESHOLD}.`}
         </p>
-        {reveal.score === null ? (
-          <p className="mt-1 text-xs text-muted">Check back later today, or see your final score here tomorrow.</p>
-        ) : reveal.provisional && (
-          <p className="mt-1 text-xs text-muted">Can still shift as more sheep play today.</p>
+        {reveal.provisional && (
+          <p className="mt-1 text-xs text-muted">
+            {reveal.early
+              ? "Early score: it will move as the flock grows. Your final score is here tomorrow."
+              : "Can still shift as more sheep play today."}
+          </p>
         )}
       </section>
 

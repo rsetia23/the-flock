@@ -3,10 +3,10 @@ import {
   EARLY_SHEEP_THRESHOLD,
   MAX_QUESTION_SCORE,
   QUESTIONS_PER_DAY,
-  SCORE_THRESHOLD,
   STATS_TTL_MS,
   addDays,
   countsOf,
+  crowdMedian,
   gameDateOf,
   histogram,
   histogramRange,
@@ -16,7 +16,6 @@ import {
   percentBelow,
   playerDays,
   puzzleNumber,
-  robustMedian,
   scoreGuess,
   finalShareText,
   shareText,
@@ -48,14 +47,15 @@ const isFresh = (updatedAt: string, now: Date) =>
 // ---------------------------------------------------------------- crowd stats
 
 const buildQuestionStats = (
-  questionId: string,
+  question: Question,
   values: readonly number[],
   final: boolean,
   now: Date,
 ): QuestionStats => {
-  const median = robustMedian(values);
+  // `?? null`: rows read before the crowd_estimate column exists have no such field at all.
+  const median = crowdMedian(values, question.crowd_estimate ?? null);
   return {
-    question_id: questionId,
+    question_id: question.id,
     median,
     guess_count: values.length,
     histogram: histogram(values, median).counts,
@@ -81,7 +81,8 @@ const once = <T>(key: string, work: () => Promise<T>): Promise<T> => {
  * When the cache goes stale, one request (across all instances) claims the
  * refresh and recomputes; everyone else keeps serving the cached numbers.
  */
-const liveQuestionStats = async (store: Store, questionId: string, now: Date) => {
+const liveQuestionStats = async (store: Store, question: Question, now: Date) => {
+  const questionId = question.id;
   const stored = await store.questionStats(questionId);
   // Stats saved with an older histogram layout are rebuilt (keeping `final`).
   const cached = stored && stored.histogram.length === HISTOGRAM_BUCKETS ? stored : null;
@@ -96,7 +97,7 @@ const liveQuestionStats = async (store: Store, questionId: string, now: Date) =>
   return once(`q:${questionId}`, async () => {
     const values = await store.guessValues(questionId);
     if (values.length === 0) return null;
-    const stats = buildQuestionStats(questionId, values, wasFinal, now);
+    const stats = buildQuestionStats(question, values, wasFinal, now);
     await store.saveQuestionStats(stats);
     return stats;
   });
@@ -135,13 +136,6 @@ const liveDayStats = async (
 const scoreOf = (guess: Guess, stats: QuestionStats | null): number =>
   guess.final_score ?? (stats ? scoreGuess(guess.value, stats.median) : (guess.provisional_score ?? 0));
 
-/**
- * Scores are held back until a question has SCORE_THRESHOLD guesses: before
- * that the median is mostly the player's own guess. A locked score always shows.
- */
-const scoreShown = (guess: Guess, stats: QuestionStats | null): boolean =>
-  guess.final_score !== null || (stats?.final ?? false) || (stats?.guess_count ?? 0) >= SCORE_THRESHOLD;
-
 /** Recompute and store this player's running total for the day. */
 const refreshDailyResult = async (store: Store, playerId: string, questions: readonly Question[]) => {
   if (questions.length === 0) return;
@@ -156,7 +150,7 @@ const refreshDailyResult = async (store: Store, playerId: string, questions: rea
 };
 
 const buildReveal = (question: Question, guess: Guess, stats: QuestionStats): RevealResponse => {
-  const score = scoreShown(guess, stats) ? scoreOf(guess, stats) : null;
+  const score = scoreOf(guess, stats);
   const early = stats.guess_count < EARLY_SHEEP_THRESHOLD;
   return {
     questionId: question.id,
@@ -165,12 +159,12 @@ const buildReveal = (question: Question, guess: Guess, stats: QuestionStats): Re
     unit: question.unit,
     guess: guess.value,
     score,
-    tier: score === null ? null : tierOf(score).id,
+    tier: tierOf(score).id,
     median: stats.median,
     actual: question.actual_answer,
     histogram: { ...histogramRange(stats.median), counts: stats.histogram },
     guessCount: stats.guess_count,
-    percentile: early || score === null ? null : percentBelow(scoreGuess(guess.value, stats.median), stats.score_counts),
+    percentile: early ? null : percentBelow(scoreGuess(guess.value, stats.median), stats.score_counts),
     early,
     provisional: !stats.final,
     voided: question.voided,
@@ -277,7 +271,7 @@ export const submitGuess = async (
   const inserted = await store.insertGuess({ question_id: question.id, player_id: playerId, value: check.value });
   if (inserted === "duplicate") return err(409, "duplicate", "You've already grazed here.");
 
-  const stats = await liveQuestionStats(store, question.id, now);
+  const stats = await liveQuestionStats(store, question, now);
   if (!stats) throw new Error("Stats missing right after inserting a guess");
   const provisional = scoreGuess(check.value, stats.median);
   await store.setProvisionalScore(inserted.id, provisional);
@@ -299,7 +293,7 @@ export const getReveal = async (
   const [guess] = await store.playerGuesses(playerId, [question.id]);
   // Crowd data and the answer only for questions this player has answered.
   if (!guess) return NOT_FOUND();
-  const stats = await liveQuestionStats(store, question.id, now);
+  const stats = await liveQuestionStats(store, question, now);
   if (!stats) return NOT_FOUND();
   return ok(buildReveal(question, guess, stats));
 };
@@ -326,7 +320,7 @@ export const getResults = async (
     return err(409, "unfinished", "Finish today's pastures first.");
   }
   const byQuestion = new Map(guesses.map((g) => [g.question_id, g]));
-  const stats = await Promise.all(questions.map((q) => liveQuestionStats(store, q.id, now)));
+  const stats = await Promise.all(questions.map((q) => liveQuestionStats(store, q, now)));
 
   // Unlocked scores follow the live median. Save any that moved so today's ranks use them.
   let moved = false;
@@ -344,7 +338,7 @@ export const getResults = async (
   const rows = questions.map((q, i) => {
     const g = byQuestion.get(q.id);
     if (!g) throw new Error("Guess missing after completeness check");
-    const score = scoreShown(g, stats[i]) ? scoreOf(g, stats[i]) : null;
+    const score = scoreOf(g, stats[i]);
     return {
       questionId: q.id,
       position: q.position,
@@ -352,14 +346,12 @@ export const getResults = async (
       unit: q.unit,
       guess: g.value,
       score,
-      tier: score === null ? null : tierOf(score).id,
+      tier: tierOf(score).id,
       voided: q.voided,
     };
   });
-  const counted = rows.filter((r) => !r.voided);
-  const shownScores = counted.flatMap((r) => (r.score === null ? [] : [r.score]));
-  // No total while any counted score is held back: a partial sum would look like a real one.
-  const total = shownScores.length === counted.length ? shownScores.reduce((sum, s) => sum + s, 0) : null;
+  const countedScores = rows.filter((r) => !r.voided).map((r) => r.score);
+  const total = countedScores.reduce((sum, s) => sum + s, 0);
   const maxTotal = maxTotalFor(questions);
   const locked = guesses.every((g) => g.final_score !== null);
   const early = stats.some((st) => (st?.guess_count ?? 0) < EARLY_SHEEP_THRESHOLD);
@@ -369,9 +361,9 @@ export const getResults = async (
     store.playerDailyResults(playerId),
   ]);
   const completed = history.filter((r) => r.answered >= QUESTIONS_PER_DAY).map((r) => r.game_date);
-  const showTop = total !== null && !early && day.player_count >= EARLY_SHEEP_THRESHOLD;
+  const showTop = !early && day.player_count >= EARLY_SHEEP_THRESHOLD;
   const puzzle = puzzleNumber(date);
-  const top = showTop && total !== null ? topPercent(percentBelow(total, day.total_counts)) : null;
+  const top = showTop ? topPercent(percentBelow(total, day.total_counts)) : null;
   const streak = streakOf([...completed, date], date);
 
   return ok({
@@ -380,7 +372,7 @@ export const getResults = async (
     questions: rows,
     total,
     maxTotal,
-    overallTier: total === null ? null : overallTierOf(shownScores).id,
+    overallTier: overallTierOf(countedScores).id,
     topPercent: top,
     hill: showTop ? { heights: scoreHill(day.total_counts, maxTotal), players: day.player_count } : null,
     streak,
@@ -390,11 +382,11 @@ export const getResults = async (
       puzzle,
       total,
       maxTotal,
-      marks: rows.map((r) => (r.voided ? "voided" : (r.tier ?? "pending"))),
+      marks: rows.map((r) => (r.voided ? "voided" : r.tier)),
       url: siteUrl,
       topPercent: top,
       streak,
-      teaser: teaserPrompt(rows.map((r) => ({ ...r, score: r.score ?? 0 }))),
+      teaser: teaserPrompt(rows),
     }),
     nextPuzzleAt: nextGameDayStart(now).toISOString(),
   });
@@ -430,7 +422,7 @@ export const finalizeDay = async (store: Store, date: GameDate, now: Date): Prom
     const guesses = await store.guessesForQuestion(q.id);
     if (guesses.length === 0) continue;
     guessCount += guesses.length;
-    const stats = buildQuestionStats(q.id, guesses.map((g) => g.value), true, now);
+    const stats = buildQuestionStats(q, guesses.map((g) => g.value), true, now);
     const finals = guesses.map((g) => ({ ...g, final_score: scoreGuess(g.value, stats.median) }));
     await store.saveFinalScores(finals);
     await store.saveQuestionStats(stats);

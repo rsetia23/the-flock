@@ -1,12 +1,10 @@
 import { tierById, type TierId } from "./tiers";
 
-/** "pending": the question's score is still held back (too few guesses). */
-export type ShareMark = TierId | "voided" | "pending";
+export type ShareMark = TierId | "voided";
 
 export interface ShareInput {
   puzzle: number;
-  /** Null while any score is held back: the share says "early sheep" in its place. */
-  total: number | null;
+  total: number;
   maxTotal: number;
   marks: readonly ShareMark[];
   url: string;
@@ -19,9 +17,7 @@ export interface ShareInput {
 }
 
 const VOIDED_EMOJI = "➖";
-const PENDING_EMOJI = "❔";
-const markEmoji = (m: ShareMark) =>
-  m === "voided" ? VOIDED_EMOJI : m === "pending" ? PENDING_EMOJI : tierById(m).emoji;
+const markEmoji = (m: ShareMark) => (m === "voided" ? VOIDED_EMOJI : tierById(m).emoji);
 /** Rank only goes in the share text when it's worth bragging about. */
 export const SHARE_RANK_MAX_TOP_PERCENT = 50;
 const MAX_TEASER_LENGTH = 110;
@@ -37,8 +33,7 @@ export const shareText = ({ puzzle, total, maxTotal, marks, url, topPercent, str
     topPercent != null && topPercent <= SHARE_RANK_MAX_TOP_PERCENT ? `Top ${topPercent}% today` : null,
     streak != null && streak >= 2 ? `🧶 ${streak}-day streak` : null,
   ].filter((s): s is string => s !== null);
-  const score = total === null ? "🐑 early sheep" : `${total}/${maxTotal}`;
-  const lines = [`The Flock #${puzzle} · ${score}`, row];
+  const lines = [`The Flock #${puzzle} · ${total}/${maxTotal}`, row];
   if (brag.length > 0) lines.push(brag.join(" · "));
   if (teaser && teaser.trim()) lines.push("", `🐑 "${clip(teaser, MAX_TEASER_LENGTH)}" What would the flock guess?`);
   lines.push(url);
