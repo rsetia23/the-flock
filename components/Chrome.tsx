@@ -3,7 +3,7 @@ import { Sheep } from "./Sheep";
 import { HowToPlay } from "./HowToPlay";
 import { ThemeToggle } from "./ThemeToggle";
 
-export function Header({ puzzle }: { puzzle?: number }) {
+export function Header({ puzzle, autoOpenHelp = true }: { puzzle?: number; autoOpenHelp?: boolean }) {
   return (
     <header className="flex items-center justify-between gap-2">
       <h1 className="flex items-center gap-1.5 whitespace-nowrap font-display text-[23px] font-bold leading-none tracking-tight min-[360px]:gap-2 min-[360px]:text-[28px] md:text-[34px]">
@@ -16,7 +16,7 @@ export function Header({ puzzle }: { puzzle?: number }) {
             Day {puzzle}
           </span>
         )}
-        <HowToPlay />
+        <HowToPlay autoOpen={autoOpenHelp} />
         <ThemeToggle />
       </div>
     </header>
