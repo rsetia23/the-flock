@@ -55,6 +55,9 @@ With no Supabase env vars set, dev uses an **in-memory store**: the questions in
 `supabase/demo-questions.json` repeat every day and each day gets a fake crowd of
 120 sheep, so reveals and percentiles have something to show. Data resets when the
 server restarts. Set `MEDIAN_STORE=memory` to force it even when Supabase is configured.
+To try the history page with past days, visit `/api/dev/seed-history`: it plays every
+day since launch (up to 30) as your browser, locks them in, and opens `/history`. It only
+exists on the in-memory store.
 
 The real question schedule is **not in this repo**, since it holds future answers.
 To play your own schedule locally, set `FLOCK_SCHEDULE` in `.env.local` to the path

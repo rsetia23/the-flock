@@ -108,6 +108,35 @@ export interface ScoreHill {
   players: number;
 }
 
+/** One past day on the history page. Totals and rank only: no prompts, guesses or answers. */
+export interface HistoryDay {
+  date: string;
+  puzzle: number;
+  total: number;
+  maxTotal: number;
+  /** Questions answered that day. */
+  answered: number;
+  /** Answered every question. Partly played days have no tier or rank and don't count toward the streak. */
+  complete: boolean;
+  tier: TierId | null;
+  /** Final "Top X%". Null for a partly played day or when too few sheep finished. */
+  topPercent: number | null;
+}
+
+export interface HistoryResponse {
+  /** Today's game date (New York), so the calendar doesn't depend on the device's clock or zone. */
+  today: string;
+  /** Past days the end-of-day job has locked, newest first. Today is never here. */
+  days: HistoryDay[];
+  /** Completed days. */
+  played: number;
+  /** Mean total over completed days. Null before the first one. */
+  average: number | null;
+  best: { date: string; puzzle: number; total: number } | null;
+  streak: number;
+  longestStreak: number;
+}
+
 export interface ApiError {
   error: string;
   code?: "not_found" | "closed" | "invalid" | "duplicate" | "rate_limited" | "unfinished" | "no_puzzle";

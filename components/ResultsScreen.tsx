@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import type { ResultsResponse } from "@/lib/api-types";
 import { EARLY_SHEEP_THRESHOLD, formatNumber, tierById } from "@/lib/game";
@@ -110,9 +111,14 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
         </p>
       </section>
 
-      <p className="text-center text-muted md:col-start-1 md:row-start-3">
-        Next flock gathers in <Countdown to={results.nextPuzzleAt} />
-      </p>
+      <div className="flex flex-col items-center gap-2 text-center text-muted md:col-start-1 md:row-start-3">
+        <p>
+          Next flock gathers in <Countdown to={results.nextPuzzleAt} />
+        </p>
+        <Link href="/history" className="font-display font-semibold text-ink underline underline-offset-4">
+          See your past days
+        </Link>
+      </div>
     </div>
   );
 }
