@@ -34,12 +34,13 @@ import type {
   ApiError,
   HistoryDay,
   HistoryResponse,
+  PastDayResponse,
   ResultsResponse,
   RevealResponse,
   TodayResponse,
   YesterdayRecap,
 } from "@/lib/api-types";
-import type { DayStats, Guess, Question, QuestionStats, Store } from "./store";
+import type { DailyResult, DayStats, Guess, Question, QuestionStats, Store } from "./store";
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; status: number; error: ApiError };
 
@@ -316,6 +317,22 @@ export const getStreak = async (store: Store, playerId: string, now: Date): Prom
   return streakOf(completed, gameDateOf(now));
 };
 
+/** A locked day as the history shows it: totals, tier and final rank. */
+const historyDayOf = (r: DailyResult, questions: readonly Question[], day: DayStats | undefined): HistoryDay => {
+  const complete = r.answered >= QUESTIONS_PER_DAY;
+  const ranked = complete && day?.final === true && day.player_count >= EARLY_SHEEP_THRESHOLD;
+  return {
+    date: r.game_date,
+    puzzle: puzzleNumber(r.game_date),
+    total: r.total,
+    maxTotal: maxTotalFor(questions),
+    answered: r.answered,
+    complete,
+    tier: complete ? dayTierOf(r.total, questions.filter((q) => !q.voided).length).id : null,
+    topPercent: ranked ? topPercent(percentBelow(r.total, day.total_counts)) : null,
+  };
+};
+
 /**
  * The player's past days, newest first: only days the end-of-day job has
  * locked, so every number here is final. Today shows on the results screen.
@@ -333,22 +350,7 @@ export const getHistory = async (store: Store, playerId: string, now: Date): Pro
   const questionsByDate = new Map<GameDate, Question[]>();
   for (const q of questions) questionsByDate.set(q.game_date, [...(questionsByDate.get(q.game_date) ?? []), q]);
 
-  const days = past.map((r): HistoryDay => {
-    const qs = questionsByDate.get(r.game_date) ?? [];
-    const complete = r.answered >= QUESTIONS_PER_DAY;
-    const day = statsByDate.get(r.game_date);
-    const ranked = complete && day?.final === true && day.player_count >= EARLY_SHEEP_THRESHOLD;
-    return {
-      date: r.game_date,
-      puzzle: puzzleNumber(r.game_date),
-      total: r.total,
-      maxTotal: maxTotalFor(qs),
-      answered: r.answered,
-      complete,
-      tier: complete ? dayTierOf(r.total, qs.filter((q) => !q.voided).length).id : null,
-      topPercent: ranked ? topPercent(percentBelow(r.total, day.total_counts)) : null,
-    };
-  });
+  const days = past.map((r) => historyDayOf(r, questionsByDate.get(r.game_date) ?? [], statsByDate.get(r.game_date)));
   const summary = summarizeHistory(days);
   return {
     today,
@@ -359,6 +361,51 @@ export const getHistory = async (store: Store, playerId: string, now: Date): Pro
     streak: streakOf(completed, today),
     longestStreak: longestStreak(completed),
   };
+};
+
+const GAME_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * One past day in full, for the history page: the player's final reveal for
+ * each question they answered. Only locked days they played: today, future
+ * days, unplayed days and days not locked yet are all the same 404, and a
+ * question they skipped shows only its position, never its prompt or answer.
+ */
+export const getPastDay = async (
+  store: Store,
+  playerId: string,
+  date: string,
+  now: Date,
+): Promise<Outcome<PastDayResponse>> => {
+  const NO_DAY = () => err(404, "not_found", "No such day in your history.");
+  if (typeof date !== "string" || !GAME_DATE.test(date) || date >= gameDateOf(now)) return NO_DAY();
+  const results = await store.playerDailyResults(playerId);
+  const played = results
+    .filter((r) => r.locked && r.game_date < gameDateOf(now))
+    .map((r) => r.game_date)
+    .sort();
+  const mine = results.find((r) => r.game_date === date);
+  if (!mine || !played.includes(date)) return NO_DAY();
+
+  const [questions, [day]] = await Promise.all([store.questionsForDate(date), store.dayStatsFor([date])]);
+  const guesses = await store.playerGuesses(playerId, questions.map((q) => q.id));
+  const byQuestion = new Map(guesses.map((g) => [g.question_id, g]));
+  const reveals: RevealResponse[] = [];
+  const unanswered: number[] = [];
+  for (const q of questions) {
+    const guess = byQuestion.get(q.id);
+    const stats = guess ? await liveQuestionStats(store, q, now) : null;
+    if (guess && stats) reveals.push(buildReveal(q, guess, stats));
+    else unanswered.push(q.position);
+  }
+  const i = played.indexOf(date);
+  return ok({
+    day: historyDayOf(mine, questions, day),
+    questions: reveals,
+    unanswered,
+    previous: played[i - 1] ?? null,
+    next: played[i + 1] ?? null,
+  });
 };
 
 export const getResults = async (

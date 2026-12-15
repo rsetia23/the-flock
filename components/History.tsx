@@ -24,27 +24,29 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
   );
 }
 
-function DayRow({ day, highlight }: { day: HistoryDay; highlight: boolean }) {
+function DayRow({ day }: { day: HistoryDay }) {
   const tier = day.tier ? tierById(day.tier) : null;
   return (
-    <li
-      id={`day-${day.date}`}
-      className={`flex scroll-mt-4 items-center gap-3 px-1 py-2.5 transition-colors duration-700 ${highlight ? "bg-accent/25" : ""}`}
-    >
-      <Sheep size={40} color={tier?.color ?? "#E9E2CF"} bell={tier?.id === "herd"} className={tier ? "" : "opacity-60"} />
-      <div className="min-w-0 flex-1">
-        <p className="font-display text-[15px] font-semibold leading-tight">
-          Day {day.puzzle} <span className="font-body text-sm font-normal text-muted">· {formatGameDate(day.date)}</span>
-        </p>
-        <p className="truncate text-xs text-muted">
-          {tier ? tier.name : `Half grazed: ${day.answered} of 5 pastures`}
-          {day.topPercent !== null && ` · top ${day.topPercent}%`}
-        </p>
-      </div>
-      <span className={`font-display text-xl font-bold tabular-nums ${tier ? "" : "text-muted"}`}>
-        {day.total}
-        <span className="text-sm font-semibold text-muted">/{day.maxTotal}</span>
-      </span>
+    <li>
+      <Link href={`/history/${day.date}`} className="flex items-center gap-3 px-1 py-2.5 hover:bg-ink/5">
+        <Sheep size={40} color={tier?.color ?? "#E9E2CF"} bell={tier?.id === "herd"} className={tier ? "" : "opacity-60"} />
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-[15px] font-semibold leading-tight">
+            Day {day.puzzle} <span className="font-body text-sm font-normal text-muted">· {formatGameDate(day.date)}</span>
+          </p>
+          <p className="truncate text-xs text-muted">
+            {tier ? tier.name : `Half grazed: ${day.answered} of 5 pastures`}
+            {day.topPercent !== null && ` · top ${day.topPercent}%`}
+          </p>
+        </div>
+        <span className={`font-display text-xl font-bold tabular-nums ${tier ? "" : "text-muted"}`}>
+          {day.total}
+          <span className="text-sm font-semibold text-muted">/{day.maxTotal}</span>
+        </span>
+        <span className="font-display text-lg font-bold text-muted" aria-hidden>
+          ›
+        </span>
+      </Link>
     </li>
   );
 }
@@ -116,23 +118,7 @@ export function History() {
   );
 }
 
-const HIGHLIGHT_MS = 1600;
-
 function Ready({ history }: { history: HistoryResponse }) {
-  const [highlight, setHighlight] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!highlight) return;
-    const t = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
-    return () => clearTimeout(t);
-  }, [highlight]);
-
-  const pick = (date: string) => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(`day-${date}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-    setHighlight(date);
-  };
-
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start md:gap-x-8">
       <div className="flex flex-col gap-4">
@@ -156,12 +142,12 @@ function Ready({ history }: { history: HistoryResponse }) {
           </p>
         </section>
 
-        <HistoryCalendar days={history.days} today={history.today} onPick={pick} />
+        <HistoryCalendar days={history.days} today={history.today} />
       </div>
 
       <ol className="sticker divide-y-2 divide-ink/10 px-3 py-1 md:px-4 md:py-2" aria-label="Past days, newest first">
         {history.days.map((day) => (
-          <DayRow key={day.date} day={day} highlight={day.date === highlight} />
+          <DayRow key={day.date} day={day} />
         ))}
       </ol>
     </div>

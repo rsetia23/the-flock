@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { HistoryDay } from "@/lib/api-types";
 import {
@@ -33,12 +34,7 @@ const cellOf = (date: GameDate, byDate: ReadonlyMap<GameDate, HistoryDay>, today
   return { kind: "none" };
 };
 
-function DayCell({ date, cell, isToday, onPick }: {
-  date: GameDate;
-  cell: Cell;
-  isToday: boolean;
-  onPick: (date: GameDate) => void;
-}) {
+function DayCell({ date, cell, isToday }: { date: GameDate; cell: Cell; isToday: boolean }) {
   const n = Number(date.slice(8));
   const ring = isToday ? "outline outline-[3px] outline-offset-2 outline-accent" : "";
   const base = `grid aspect-square w-full place-items-center rounded-xl font-display text-sm font-semibold tabular-nums ${ring}`;
@@ -50,9 +46,8 @@ function DayCell({ date, cell, isToday, onPick }: {
       tier ? tier.name : `half grazed, ${day.answered} of 5`
     }`;
     return (
-      <button
-        type="button"
-        onClick={() => onPick(date)}
+      <Link
+        href={`/history/${date}`}
         aria-label={label}
         title={label}
         className={`${base} relative border-[2.5px] border-ink shadow-sticker-sm transition-transform hover:-translate-y-0.5 ${tier ? "" : "border-dashed"}`}
@@ -67,7 +62,7 @@ function DayCell({ date, cell, isToday, onPick }: {
         {tier?.id === "herd" && (
           <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-ink bg-bell" aria-hidden />
         )}
-      </button>
+      </Link>
     );
   }
   if (cell.kind === "missed") {
@@ -89,15 +84,11 @@ function DayCell({ date, cell, isToday, onPick }: {
 
 /**
  * Past days as a month calendar, each day in its tier's color. Missed days
- * show as dashed gaps, so a streak reads as an unbroken run. Tapping a day
- * jumps to its row in the list, which holds the details (and is what screen
- * readers use: the calendar is a visual summary).
+ * show as dashed gaps, so a streak reads as an unbroken run. Tapping a played
+ * day opens it in full. The list below has the same days and details, for
+ * screen readers: the calendar is a visual summary.
  */
-export function HistoryCalendar({ days, today, onPick }: {
-  days: readonly HistoryDay[];
-  today: GameDate;
-  onPick: (date: GameDate) => void;
-}) {
+export function HistoryCalendar({ days, today }: { days: readonly HistoryDay[]; today: GameDate }) {
   const last = monthOf(today);
   const first = monthOf(LAUNCH_DATE);
   const [month, setMonth] = useState(last);
@@ -139,7 +130,7 @@ export function HistoryCalendar({ days, today, onPick }: {
           .flat()
           .map((date, i) =>
             date ? (
-              <DayCell key={date} date={date} cell={cellOf(date, byDate, today)} isToday={date === today} onPick={onPick} />
+              <DayCell key={date} date={date} cell={cellOf(date, byDate, today)} isToday={date === today} />
             ) : (
               <span key={`pad-${i}`} aria-hidden />
             ),
