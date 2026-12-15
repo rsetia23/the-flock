@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { isAdminAuthorized } from "@/lib/server/adminAuth";
+import { ADMIN_COOKIE, isAdminSession } from "@/lib/server/adminAuth";
 import { createHandoffToken, handoffOrigin } from "@/lib/server/handoff";
 import { PLAYER_COOKIE, playerSecret, verifyPlayerCookie } from "@/lib/server/playerCookie";
 
@@ -31,12 +31,14 @@ const handoff = (request: NextRequest): Response | null => {
   return new Response(null, { status: 307, headers: { Location: target.toString(), ...NO_STORE } });
 };
 
+/** Admin pages need a signed-in session; otherwise go to the sign-in page and come back after. */
 const adminGate = (request: NextRequest): Response | undefined => {
-  if (isAdminAuthorized(request.headers.get("authorization"))) return;
-  return new Response("Sign in to see the flock.", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="The Flock admin", charset="UTF-8"', "Cache-Control": "no-store" },
-  });
+  const { pathname, search } = request.nextUrl;
+  if (pathname === "/admin/sign-in") return;
+  if (isAdminSession(request.cookies.get(ADMIN_COOKIE)?.value)) return;
+  const signIn = new URL("/admin/sign-in", request.url);
+  signIn.searchParams.set("next", `${pathname}${search}`);
+  return new Response(null, { status: 307, headers: { Location: signIn.toString(), ...NO_STORE } });
 };
 
 export function proxy(request: NextRequest) {

@@ -16,14 +16,18 @@ function Row({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   );
 }
 
-/** "?" button in the header. Opens a rules sheet; opens itself once on a first visit. */
-export function HowToPlay() {
+/**
+ * "?" button in the header. Opens a rules sheet; with `autoOpen`, opens itself once on a first visit.
+ * Pages that aren't the game (admin) pass `autoOpen={false}`, which also leaves the first-visit flag unset.
+ */
+export function HowToPlay({ autoOpen = true }: { autoOpen?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   const open = () => dialog.current?.showModal();
   const close = () => dialog.current?.close();
 
   useEffect(() => {
+    if (!autoOpen) return;
     try {
       if (localStorage.getItem(SEEN_KEY)) return;
       localStorage.setItem(SEEN_KEY, "1");
@@ -31,7 +35,7 @@ export function HowToPlay() {
       return; // Storage blocked: don't pop it up on every visit.
     }
     dialog.current?.showModal();
-  }, []);
+  }, [autoOpen]);
 
   return (
     <>

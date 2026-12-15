@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -7,7 +7,7 @@ import { Header, Screen } from "@/components/Chrome";
 import { Meadow } from "@/components/Meadow";
 import { GAME_TZ, addDays, formatNumber, gameDateOf, type GameDate } from "@/lib/game";
 import { adminDay, type AdminQuestion } from "@/lib/server/admin";
-import { isAdminAuthorized } from "@/lib/server/adminAuth";
+import { ADMIN_COOKIE, isAdminSession } from "@/lib/server/adminAuth";
 import { readPlayerId } from "@/lib/server/player";
 import { getStore } from "@/lib/server/store";
 
@@ -86,7 +86,7 @@ export default function AdminPage({ searchParams }: { searchParams: SearchParams
     <Suspense
       fallback={
         <Screen>
-          <Header />
+          <Header autoOpenHelp={false} />
           <p className="py-24 text-center font-display font-semibold text-muted">Counting sheep…</p>
         </Screen>
       }
@@ -97,8 +97,8 @@ export default function AdminPage({ searchParams }: { searchParams: SearchParams
 }
 
 async function AdminDayView({ searchParams }: { searchParams: SearchParams }) {
-  // The proxy already asked for the password; check again so this page is never served without it.
-  if (!isAdminAuthorized((await headers()).get("authorization"))) notFound();
+  // The proxy already sent signed-out visitors to sign in; check again so this page is never served without it.
+  if (!isAdminSession((await cookies()).get(ADMIN_COOKIE)?.value)) notFound();
 
   const params = await searchParams;
   const now = new Date();
@@ -113,7 +113,7 @@ async function AdminDayView({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <Screen>
-      <Header />
+      <Header autoOpenHelp={false} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-display text-sm font-semibold text-label">Admin · read-only</p>
@@ -134,6 +134,11 @@ async function AdminDayView({ searchParams }: { searchParams: SearchParams }) {
           <Link className="btn bg-card px-3" href={link(date, !spoilers)}>
             {spoilers ? "Hide answers" : "Show all answers"}
           </Link>
+          <form method="post" action="/api/admin/sign-out">
+            <button type="submit" className="btn bg-card px-3">
+              Sign out
+            </button>
+          </form>
         </nav>
       </div>
 
