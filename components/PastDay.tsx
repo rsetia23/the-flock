@@ -32,25 +32,28 @@ function PastQuestion({ reveal }: { reveal: RevealResponse }) {
   const [open, setOpen] = useState(false);
   const tier = tierById(reveal.tier);
   return (
-    // Cards in a row share a height; an open meadow takes the full width so its neighbour doesn't stretch.
-    <li className={`sticker flex flex-col gap-3 px-5 py-4 ${open ? "md:col-span-2" : ""}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-display text-sm font-semibold text-label">Pasture {reveal.position}</p>
-          <p className="mt-0.5 font-semibold leading-snug">{reveal.prompt}</p>
+    // One card per row. On wide screens: the question on the left, the numbers on the right,
+    // so each card is only as tall as its own content.
+    <li className="sticker flex flex-col gap-3 px-5 py-4 md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:items-center md:gap-x-8 md:px-6">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-display text-sm font-semibold text-label">Pasture {reveal.position}</p>
+            <p className="mt-0.5 font-semibold leading-snug">{reveal.prompt}</p>
+          </div>
+          <p className={`shrink-0 font-display leading-none ${reveal.voided ? "text-muted line-through" : ""}`}>
+            <span className="text-[34px] font-bold tabular-nums">{reveal.score}</span>
+            <span className="text-base font-semibold text-muted">/100</span>
+          </p>
         </div>
-        <p className={`shrink-0 font-display leading-none ${reveal.voided ? "text-muted line-through" : ""}`}>
-          <span className="text-[34px] font-bold tabular-nums">{reveal.score}</span>
-          <span className="text-base font-semibold text-muted">/100</span>
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {reveal.voided ? <span className={chip}>Voided</span> : <TierBadge tier={tier} />}
+          {!reveal.voided && reveal.percentile !== null && (
+            <span className="text-sm text-muted">Closer than {reveal.percentile}% of sheep</span>
+          )}
+        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {reveal.voided ? <span className={chip}>Voided</span> : <TierBadge tier={tier} />}
-        {!reveal.voided && reveal.percentile !== null && (
-          <span className="text-sm text-muted">Closer than {reveal.percentile}% of sheep</span>
-        )}
-      </div>
-      <div className="mt-auto grid grid-cols-3 gap-2 rounded-2xl bg-sky/60 px-2 py-2.5">
+      <div className="grid grid-cols-3 gap-2 rounded-2xl bg-sky/60 px-2 py-2.5">
         <Figure label="You" value={reveal.guess} unit={reveal.unit} icon={<Sheep size={26} color="#FF8A3D" />} />
         <Figure label="Flock" value={reveal.median} unit={reveal.unit} icon={<Sheep size={26} bell />} />
         <Figure label="Real answer" value={reveal.actual} unit={reveal.unit} icon={<Flag size={14} />} />
@@ -59,7 +62,7 @@ function PastQuestion({ reveal }: { reveal: RevealResponse }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="self-start font-display text-sm font-semibold underline underline-offset-4"
+        className="self-start justify-self-start font-display text-sm font-semibold underline underline-offset-4 md:col-span-2"
       >
         {open ? "Hide the meadow" : `Show the meadow (${formatNumber(reveal.guessCount)} sheep)`}
       </button>
@@ -71,6 +74,7 @@ function PastQuestion({ reveal }: { reveal: RevealResponse }) {
           actual={reveal.actual}
           unit={reveal.unit}
           perfect={reveal.score === 100}
+          className="md:col-span-2"
         />
       )}
     </li>
@@ -101,12 +105,12 @@ function Ready({ data }: { data: PastDayResponse }) {
         </div>
       </section>
 
-      <ol className="flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-4" aria-label="That day's pastures">
+      <ol className="flex flex-col gap-3 md:gap-4" aria-label="That day's pastures">
         {questions.map(({ position, reveal }) =>
           reveal ? (
             <PastQuestion key={position} reveal={reveal} />
           ) : (
-            <li key={position} className="flex items-center gap-3 rounded-[22px] border-2 border-dashed border-ink/25 px-5 py-4 text-muted md:self-start">
+            <li key={position} className="flex items-center gap-3 rounded-[22px] border-2 border-dashed border-ink/25 px-5 py-4 text-muted">
               <Sheep size={36} className="opacity-50" />
               <p>
                 <span className="font-display font-semibold">Pasture {position}</span> · not grazed
