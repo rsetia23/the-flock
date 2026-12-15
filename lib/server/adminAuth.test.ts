@@ -18,7 +18,7 @@ describe("checkAdminPassword", () => {
   });
 
   it("refuses everything when the password is missing or too short", () => {
-    expect(checkAdminPassword("", undefined)).toBe(false);
+    expect(checkAdminPassword("", "")).toBe(false);
     expect(checkAdminPassword("short", "short")).toBe(false);
   });
 });
@@ -54,9 +54,9 @@ describe("admin sessions", () => {
   });
 
   it("has no sessions when no password is set", () => {
-    expect(adminSessionValue(NOW, undefined)).toBeNull();
+    expect(adminSessionValue(NOW, "")).toBeNull();
     const value = adminSessionValue(NOW, PASSWORD)!;
-    expect(isAdminSession(value, NOW, undefined)).toBe(false);
+    expect(isAdminSession(value, NOW, "")).toBe(false);
   });
 });
 
