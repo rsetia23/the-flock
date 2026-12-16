@@ -22,11 +22,14 @@ const setPlayerCookie = async (id: string) => {
   });
 };
 
-/** The player's id, minting and setting a new cookie if there isn't a valid one. */
+/**
+ * The player's id, minting a new one if there isn't a valid cookie. The cookie
+ * is set again either way: browsers cap its lifetime at 400 days, so renewing it
+ * on every visit keeps a regular player's id (streak, history) from expiring
+ * 400 days after their first visit.
+ */
 export const ensurePlayerId = async (): Promise<string> => {
-  const existing = await readPlayerId();
-  if (existing) return existing;
-  const id = randomUUID();
+  const id = (await readPlayerId()) ?? randomUUID();
   await setPlayerCookie(id);
   return id;
 };
