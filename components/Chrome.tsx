@@ -17,9 +17,11 @@ export function Header({
 }) {
   return (
     <header className="flex items-center justify-between gap-2">
-      <h1 className="flex items-center gap-1.5 whitespace-nowrap font-display text-[23px] font-bold leading-none tracking-tight min-[360px]:gap-2 min-[360px]:text-[28px] md:text-[34px]">
-        <Sheep size={34} bell />
-        The Flock
+      <h1 className="whitespace-nowrap font-display text-[23px] font-bold leading-none tracking-tight min-[360px]:text-[28px] md:text-[34px]">
+        <Link href="/" className="flex items-center gap-1.5 min-[360px]:gap-2">
+          <Sheep size={34} bell />
+          The Flock
+        </Link>
       </h1>
       <div className="flex items-center gap-1.5 min-[360px]:gap-2.5">
         {puzzle !== undefined && (
