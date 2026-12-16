@@ -40,7 +40,7 @@ export default function PrivacyPage() {
           <p>
             You can play The Flock without an account. We don&apos;t ask for your name or email, and there are no ads,
             analytics or trackers. Your browser gets a random id so the game can remember your guesses, scores and
-            streak. That id isn&apos;t linked to who you are.
+            streak. That id isn&apos;t linked to who you are. We don&apos;t sell or rent anything we hold.
           </p>
         </Section>
 
@@ -63,6 +63,10 @@ export default function PrivacyPage() {
           <ul className={list}>
             <li>Your guesses, with the time you made them, and the scores and daily totals worked out from them.</li>
             <li>All of it is linked only to your random player id, never to a name, email or account.</li>
+            <li>
+              It&apos;s kept for as long as the game runs: each day&apos;s guesses make up that day&apos;s flock, so
+              they stay part of its final median and scores.
+            </li>
           </ul>
           <p>
             Other players only ever see the crowd as a whole: the flock&apos;s median, the spread of guesses and the
@@ -99,10 +103,17 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
+        <Section title="Children">
+          <p>
+            The Flock isn&apos;t aimed at children under 13, and we don&apos;t knowingly collect personal information
+            from them. Playing doesn&apos;t ask for any.
+          </p>
+        </Section>
+
         <Section title="Changes">
           <p>
             If what we store changes, for example when optional sign-in arrives, this page will say so before it
-            happens, with a new date at the top.
+            happens, with a new date at the top. A real change gets a note on the site, not a silent edit.
           </p>
         </Section>
 
