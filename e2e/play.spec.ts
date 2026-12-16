@@ -166,6 +166,25 @@ test("signing in keeps your history, and follows you to another device", async (
   await laptop.close();
 });
 
+test("the header account button leads to your account", async ({ page }) => {
+  await openGame(page);
+  await page.getByRole("link", { name: "Sign in to save your streak" }).click();
+  await expect(page).toHaveURL(/\/history#account$/);
+  await expect(page.getByRole("region", { name: "Save your streak" })).toBeInViewport();
+
+  await signIn(page, `header-${test.info().project.name}@example.com`);
+  const button = page.getByRole("link", { name: "Your account" });
+  await expect(button).toHaveText("H");
+  await page.goto("/privacy");
+  await button.click();
+  await expect(page.getByRole("region", { name: "Your account" })).toBeInViewport();
+
+  // Deleting the account turns the header button back into "sign in".
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await page.getByRole("region", { name: "Your account" }).getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("link", { name: "Sign in to save your streak" })).toBeVisible();
+});
+
 test("signing out starts fresh; signing back in brings the days back", async ({ page }) => {
   const who = `out-${test.info().project.name}@example.com`;
   await page.goto("/api/dev/seed-history?days=30");

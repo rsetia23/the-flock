@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AccountResponse } from "@/lib/api-types";
 
+/** Fired after sign-out or delete so every useAccount on the page (the header too) reloads. */
+const ACCOUNT_CHANGED = "flock:account-changed";
+
 const SIGN_IN_RESULTS: Record<string, { text: string; good: boolean }> = {
   created: { text: "Your streak is saved. Sign in with Google on any device to pick it up there.", good: true },
   signed_in: { text: "Signed in. Welcome back to the flock.", good: true },
@@ -28,6 +31,9 @@ export function useAccount(): [AccountResponse | null, () => Promise<void>] {
     // Read the account status once the page is in the browser.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
+    const onChange = () => void load();
+    window.addEventListener(ACCOUNT_CHANGED, onChange);
+    return () => window.removeEventListener(ACCOUNT_CHANGED, onChange);
   }, [load]);
   return [account, load];
 }
@@ -109,7 +115,17 @@ export function AccountCard({ streak }: { streak: number | null }) {
     if (!res?.ok) return setError("Couldn't delete your account. Try again.");
     setError(null);
     await reload();
+    window.dispatchEvent(new Event(ACCOUNT_CHANGED));
   };
+
+  // Arriving from the header button (/history#account): the box only exists once the
+  // status has loaded, so the browser's own jump to #account has already missed it.
+  const loaded = account !== null;
+  useEffect(() => {
+    if (loaded && window.location.hash === "#account") {
+      document.getElementById("account")?.scrollIntoView({ block: "center" });
+    }
+  }, [loaded]);
 
   return (
     <>
@@ -123,7 +139,7 @@ export function AccountCard({ streak }: { streak: number | null }) {
       )}
 
       {account && !account.signedIn && (
-        <section className="sticker flex flex-col gap-3 px-5 py-4 md:px-6" aria-label="Save your streak">
+        <section id="account" className="sticker flex scroll-mt-6 flex-col gap-3 px-5 py-4 md:px-6" aria-label="Save your streak">
           <h3 className="font-display text-xl font-bold">Save your streak</h3>
           <p className="text-muted">
             {streak
@@ -138,7 +154,8 @@ export function AccountCard({ streak }: { streak: number | null }) {
 
       {account?.signedIn && (
         <section
-          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border-2 border-dashed border-ink/25 px-4 py-3"
+          id="account"
+          className="flex scroll-mt-6 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border-2 border-dashed border-ink/25 px-4 py-3"
           aria-label="Your account"
         >
           <p className="min-w-0 text-sm">
