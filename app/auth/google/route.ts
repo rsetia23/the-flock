@@ -7,7 +7,7 @@ const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"
 
 /**
  * Start "Sign in with Google": remember where to come back to, then send the
- * browser to Google (through Supabase). ?next=/history picks where to land.
+ * browser to Google. ?next=/history picks where to land.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);

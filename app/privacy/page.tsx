@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "What The Flock stores about you, and what it doesn't.",
 };
 
-const UPDATED = "December 15, 2026";
+const UPDATED = "December 16, 2026";
 const CONTACT = "support@playtheflock.com";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

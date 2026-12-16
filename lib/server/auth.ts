@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { googleFinish, googleStart, type GoogleClient } from "./googleAuth";
 import { usingMemoryStore } from "./store";
 
 /**
@@ -11,7 +12,7 @@ import { usingMemoryStore } from "./store";
 export interface AuthProvider {
   /**
    * Where to send the browser to sign in, and a value to hold in a short-lived
-   * cookie until it comes back (for Supabase: the PKCE verifier).
+   * cookie until it comes back (the PKCE verifier, plus state and nonce for Google).
    */
   start(callbackUrl: string, devAs?: string): Promise<{ url: string; state: string }>;
   /** The signed-in auth user id from the callback, or null if sign-in failed or was cancelled. */
@@ -44,8 +45,63 @@ const authClient = (url: string, key: string, storage: Storage) =>
     },
   });
 
+const plainClient = (url: string, key: string) =>
+  createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+/** Supabase user lookups and deletion, shared by both ways of signing in. */
+const supabaseUsers = (url: string, key: string): Pick<AuthProvider, "email" | "deleteUser"> => {
+  const admin = plainClient(url, key).auth.admin;
+  return {
+    async email(authUserId) {
+      const { data, error } = await admin.getUserById(authUserId);
+      return error ? null : (data.user?.email ?? null);
+    },
+    async deleteUser(authUserId) {
+      const { error } = await admin.deleteUser(authUserId);
+      if (error) throw new Error(`Supabase deleteUser: ${error.message}`);
+    },
+  };
+};
+
+/**
+ * Google directly (Google's screen shows this site's address), then Supabase
+ * checks Google's ID token and keeps the user. Used when GOOGLE_CLIENT_ID and
+ * GOOGLE_CLIENT_SECRET are set; the client ID must also be in Supabase's Google
+ * provider settings, which is how Supabase knows to trust the token.
+ */
+const googleDirectProvider = (url: string, key: string, google: GoogleClient): AuthProvider => ({
+  async start(callbackUrl) {
+    return googleStart(google, callbackUrl);
+  },
+
+  async finish(params, state) {
+    const tokens = await googleFinish(google, params, state);
+    if (!tokens) return null;
+    const auth = plainClient(url, key).auth;
+    const { data, error } = await auth.signInWithIdToken({
+      provider: "google",
+      token: tokens.idToken,
+      access_token: tokens.accessToken,
+      nonce: tokens.nonce,
+    });
+    if (error || !data.user) {
+      console.error("[flock] Supabase refused the Google ID token", error?.message);
+      return null;
+    }
+    // The game doesn't use Supabase sessions: end this one right away.
+    if (data.session) await auth.admin.signOut(data.session.access_token).catch(() => undefined);
+    return data.user.id;
+  },
+
+  ...supabaseUsers(url, key),
+});
+
+/**
+ * Google through Supabase's own OAuth (Google's screen shows the Supabase
+ * project's address). The fallback while GOOGLE_CLIENT_ID/SECRET aren't set.
+ */
 const supabaseProvider = (url: string, key: string): AuthProvider => {
-  const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }).auth.admin;
+  const admin = plainClient(url, key).auth.admin;
   return {
     async start(callbackUrl) {
       const storage: Storage = new Map();
@@ -77,15 +133,7 @@ const supabaseProvider = (url: string, key: string): AuthProvider => {
       return data.user.id;
     },
 
-    async email(authUserId) {
-      const { data, error } = await admin.getUserById(authUserId);
-      return error ? null : (data.user?.email ?? null);
-    },
-
-    async deleteUser(authUserId) {
-      const { error } = await admin.deleteUser(authUserId);
-      if (error) throw new Error(`Supabase deleteUser: ${error.message}`);
-    },
+    ...supabaseUsers(url, key),
   };
 };
 
@@ -129,11 +177,18 @@ const devProvider: AuthProvider = {
   },
 };
 
-/** Google through Supabase, or the dev stand-in when the game runs on the in-memory store. */
+/**
+ * Google directly when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set, else
+ * Google through Supabase; the dev stand-in when the game runs on the in-memory store.
+ */
 export const getAuthProvider = (): AuthProvider => {
   if (usingMemoryStore()) return devProvider;
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed for sign-in.");
-  return supabaseProvider(url, key);
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  return clientId && clientSecret
+    ? googleDirectProvider(url, key, { clientId, clientSecret })
+    : supabaseProvider(url, key);
 };

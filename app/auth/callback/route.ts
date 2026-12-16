@@ -10,7 +10,7 @@ const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"
 const back = (location: string) => new Response(null, { status: 303, headers: { Location: location, ...NO_STORE } });
 
 /**
- * Where Google (through Supabase) sends the browser back. Checks the sign-in,
+ * Where Google sends the browser back. Checks the sign-in,
  * links or switches this browser's player (lib/server/accounts.ts), then goes
  * back to where the sign-in started, with ?signin=<what happened>.
  */
