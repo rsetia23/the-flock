@@ -80,10 +80,16 @@ npm run e2e        # Playwright: builds, starts in demo mode on :3100, plays a f
 
 1. Create a project, then run the files in `supabase/migrations/` in order in the SQL
    editor (or `supabase db push`).
-   For sign-in (`0003_accounts.sql`), also turn on the Google provider under
-   Authentication, with an OAuth client from Google Cloud whose redirect URI is the
-   project's `/auth/v1/callback`, and add `https://<your-domain>/auth/callback**` to
-   Authentication → URL Configuration → Redirect URLs.
+   For sign-in (`0003_accounts.sql`): create a Google Cloud OAuth client (web) whose
+   authorized redirect URIs are `https://<your-domain>/auth/callback` (and
+   `http://localhost:3000/auth/callback`), turn on the Google provider in Supabase
+   under Authentication with that client's ID and secret, and set `GOOGLE_CLIENT_ID`
+   and `GOOGLE_CLIENT_SECRET` for the app. The server then talks to Google itself
+   (so Google's screen shows your domain) and hands Google's ID token to Supabase,
+   which checks it against the client ID.
+   Without the two `GOOGLE_` variables, sign-in falls back to Supabase's own Google
+   redirect: then the OAuth client also needs the project's `/auth/v1/callback`, and
+   Authentication → URL Configuration → Redirect URLs needs `https://<your-domain>/auth/callback**`.
 2. Seed questions: write a schedule (an array of days, each an array of 5 questions
    shaped like `supabase/demo-questions.json`) somewhere **outside the repo**, then
    `node scripts/generate-seed.mjs <schedule.json> [YYYY-MM-DD]` writes the SQL next to
@@ -91,7 +97,8 @@ npm run e2e        # Playwright: builds, starts in demo mode on :3100, plays a f
    Every question needs a `crowd_estimate`: your guess at what the crowd will say (not
    the real answer). Re-running the script on an already-seeded schedule fills these in.
 3. Copy `.env.example` to `.env.local` and fill in `SUPABASE_URL`,
-   `SUPABASE_SERVICE_ROLE_KEY`, `PLAYER_COOKIE_SECRET`, `CRON_SECRET`.
+   `SUPABASE_SERVICE_ROLE_KEY`, `PLAYER_COOKIE_SECRET`, `CRON_SECRET`, and for sign-in
+   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 RLS is enabled with no policies: only the server (service role) can read anything.
 
