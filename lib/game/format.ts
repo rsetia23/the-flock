@@ -12,3 +12,8 @@ export const formatCompact = (n: number): string =>
   n < 100
     ? String(Math.max(1, Math.round(n)))
     : new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 2 }).format(n);
+
+const dayLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+
+/** "2026-12-14" → "Mon, Dec 14". A game date is a calendar date, so no time zone can shift it. */
+export const formatGameDate = (date: string): string => dayLabel.format(new Date(`${date}T12:00:00Z`));

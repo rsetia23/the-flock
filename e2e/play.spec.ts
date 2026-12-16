@@ -55,3 +55,36 @@ test("rejects a guess outside the allowed range", async ({ page }) => {
   await expect(page.getByText(/Pick a number from/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Join the flock" })).toBeDisabled();
 });
+
+test("the results screen links to your past days", async ({ page }) => {
+  await openGame(page);
+  for (let i = 0; i < 4; i++) await answer(page, "50", "Next pasture");
+  await answer(page, "50", "See today's results");
+
+  await page.getByRole("link", { name: "See your past days" }).click();
+  await expect(page.getByRole("heading", { name: "Your past days" })).toBeVisible();
+  // Today isn't locked until midnight, so it isn't in the history yet.
+  await expect(page.getByText("No finished days yet.")).toBeVisible();
+  await expect(page.getByText("1 day of wool so far")).toBeVisible();
+});
+
+test("past days show final scores and streaks", async ({ page }) => {
+  // Demo mode only: plays the days since launch for this browser, then opens /history.
+  await page.goto("/api/dev/seed-history?days=30");
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(page.getByText("Longest streak")).toBeVisible();
+  const days = page.getByRole("list", { name: "Past days, newest first" }).getByRole("listitem");
+  await expect(days.first()).toContainText(/Day \d+/);
+  await expect(days.first()).toContainText("/500");
+
+  // The calendar opens on this month; tapping a played day jumps to its row.
+  const calendar = page.getByRole("region", { name: "Calendar of past days" });
+  await expect(calendar.getByRole("button", { name: "Next month" })).toBeDisabled();
+  const firstRow = await days.first().textContent();
+  const day = firstRow?.match(/Day (\d+)/)?.[1];
+  const cell = calendar.getByRole("button", { name: new RegExp(`^Day ${day},`) });
+  // On the 1st, the newest past day is in last month.
+  if ((await cell.count()) === 0) await calendar.getByRole("button", { name: "Previous month" }).click();
+  await cell.click();
+  await expect(days.first()).toBeInViewport();
+});

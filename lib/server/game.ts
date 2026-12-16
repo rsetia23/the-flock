@@ -7,6 +7,9 @@ import {
   addDays,
   countsOf,
   crowdMedian,
+  dayTierOf,
+  longestStreak,
+  summarizeHistory,
   gameDateOf,
   histogram,
   histogramRange,
@@ -27,7 +30,15 @@ import {
   validateGuess,
   type GameDate,
 } from "@/lib/game";
-import type { ApiError, ResultsResponse, RevealResponse, TodayResponse, YesterdayRecap } from "@/lib/api-types";
+import type {
+  ApiError,
+  HistoryDay,
+  HistoryResponse,
+  ResultsResponse,
+  RevealResponse,
+  TodayResponse,
+  YesterdayRecap,
+} from "@/lib/api-types";
 import type { DayStats, Guess, Question, QuestionStats, Store } from "./store";
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; status: number; error: ApiError };
@@ -303,6 +314,51 @@ export const getStreak = async (store: Store, playerId: string, now: Date): Prom
   const history = await store.playerDailyResults(playerId);
   const completed = history.filter((r) => r.answered >= QUESTIONS_PER_DAY).map((r) => r.game_date);
   return streakOf(completed, gameDateOf(now));
+};
+
+/**
+ * The player's past days, newest first: only days the end-of-day job has
+ * locked, so every number here is final. Today shows on the results screen.
+ */
+export const getHistory = async (store: Store, playerId: string, now: Date): Promise<HistoryResponse> => {
+  const today = gameDateOf(now);
+  const results = await store.playerDailyResults(playerId);
+  const completed = results.filter((r) => r.answered >= QUESTIONS_PER_DAY).map((r) => r.game_date);
+  const past = results
+    .filter((r) => r.locked && r.game_date < today)
+    .sort((a, b) => b.game_date.localeCompare(a.game_date));
+  const dates = past.map((r) => r.game_date);
+  const [questions, stats] = await Promise.all([store.questionsForDates(dates), store.dayStatsFor(dates)]);
+  const statsByDate = new Map(stats.map((d) => [d.game_date, d]));
+  const questionsByDate = new Map<GameDate, Question[]>();
+  for (const q of questions) questionsByDate.set(q.game_date, [...(questionsByDate.get(q.game_date) ?? []), q]);
+
+  const days = past.map((r): HistoryDay => {
+    const qs = questionsByDate.get(r.game_date) ?? [];
+    const complete = r.answered >= QUESTIONS_PER_DAY;
+    const day = statsByDate.get(r.game_date);
+    const ranked = complete && day?.final === true && day.player_count >= EARLY_SHEEP_THRESHOLD;
+    return {
+      date: r.game_date,
+      puzzle: puzzleNumber(r.game_date),
+      total: r.total,
+      maxTotal: maxTotalFor(qs),
+      answered: r.answered,
+      complete,
+      tier: complete ? dayTierOf(r.total, qs.filter((q) => !q.voided).length).id : null,
+      topPercent: ranked ? topPercent(percentBelow(r.total, day.total_counts)) : null,
+    };
+  });
+  const summary = summarizeHistory(days);
+  return {
+    today,
+    days,
+    played: summary.played,
+    average: summary.average,
+    best: summary.best && { ...summary.best, puzzle: puzzleNumber(summary.best.date) },
+    streak: streakOf(completed, today),
+    longestStreak: longestStreak(completed),
+  };
 };
 
 export const getResults = async (

@@ -10,3 +10,5 @@ export * from "./share";
 export * from "./totals";
 export * from "./format";
 export * from "./scoreHill";
+export * from "./history";
+export * from "./calendar";

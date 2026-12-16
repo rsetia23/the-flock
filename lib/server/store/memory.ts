@@ -143,6 +143,14 @@ export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays, crowd 
     return state.questions.get(id) ?? null;
   },
 
+  async questionsForDates(dates) {
+    // Read only: unlike questionsForDate this never seeds a new day.
+    const wanted = new Set(dates);
+    return [...state.questions.values()]
+      .filter((q) => wanted.has(q.game_date))
+      .sort((a, b) => a.game_date.localeCompare(b.game_date) || a.position - b.position);
+  },
+
   async questionDates(from, to) {
     // Days repeat forever, but only days someone has visited have data.
     return [...state.seededDates].filter((d) => d >= from && d < to).sort();
@@ -208,6 +216,13 @@ export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays, crowd 
 
   async saveDayStats(stats) {
     state.dayStats.set(stats.game_date, stats);
+  },
+
+  async dayStatsFor(dates) {
+    return dates.flatMap((d) => {
+      const s = state.dayStats.get(d);
+      return s ? [{ ...s }] : [];
+    });
   },
 
   async claimQuestionStatsRefresh(questionId, seenUpdatedAt, now) {

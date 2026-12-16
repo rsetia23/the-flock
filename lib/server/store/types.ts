@@ -60,6 +60,8 @@ export interface NewGuess {
 export interface Store {
   questionsForDate(date: GameDate): Promise<Question[]>;
   question(id: string): Promise<Question | null>;
+  /** Every question on any of these dates, sorted by date then position. */
+  questionsForDates(dates: readonly GameDate[]): Promise<Question[]>;
   /** Distinct dates that have questions, in [from, to). */
   questionDates(from: GameDate, to: GameDate): Promise<GameDate[]>;
 
@@ -77,6 +79,8 @@ export interface Store {
   saveQuestionStats(stats: QuestionStats): Promise<void>;
   dayStats(date: GameDate): Promise<DayStats | null>;
   saveDayStats(stats: DayStats): Promise<void>;
+  /** Stored day stats for any of these dates (missing dates are left out). */
+  dayStatsFor(dates: readonly GameDate[]): Promise<DayStats[]>;
   /**
    * Claim the right to refresh stale stats: bumps updated_at to `now` only if
    * it is still `seenUpdatedAt`. Exactly one concurrent caller gets true.

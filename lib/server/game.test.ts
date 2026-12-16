@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HILL_BUCKETS, addDays, scoreGuess, startOfGameDate } from "@/lib/game";
-import { describeFinalize, finalizePastDays, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
+import { describeFinalize, finalizePastDays, getHistory, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
 import { createMemoryStore } from "./store/memory";
 
 // The memory store seeds each date with a fake crowd of 120 sheep.
@@ -339,5 +339,72 @@ describe("stale stats under load", () => {
     );
     expect(reveals.every((r) => r.ok)).toBe(true);
     expect(reads).toBe(1);
+  });
+});
+
+describe("history", () => {
+  // Shared store: these dates are used by no other test.
+  const finalize = (date: string) => finalizePastDays(store, at(addDays(date, 1), 0.1));
+
+  it("lists only locked past days, newest first, with totals and rank but no questions", async () => {
+    for (const date of ["2028-01-01", "2028-01-02", "2028-01-03"]) {
+      await playDay("p-hist", date);
+      await finalize(date);
+    }
+    await playDay("p-hist", "2028-01-04"); // today: not in the history yet
+
+    const history = await getHistory(store, "p-hist", at("2028-01-04", 15));
+    expect(history.today).toBe("2028-01-04");
+    expect(history.days.map((d) => d.date)).toEqual(["2028-01-03", "2028-01-02", "2028-01-01"]);
+    const results = await store.playerDailyResults("p-hist");
+    for (const day of history.days) {
+      expect(Object.keys(day).sort()).toEqual(["answered", "complete", "date", "maxTotal", "puzzle", "tier", "topPercent", "total"]);
+      expect(day.total).toBe(results.find((r) => r.game_date === day.date)?.total);
+      expect(day.maxTotal).toBe(500);
+      expect(day.complete).toBe(true);
+      expect(day.tier).not.toBeNull();
+      expect(day.topPercent).toBeGreaterThanOrEqual(1);
+    }
+    expect(history.played).toBe(3);
+    expect(history.streak).toBe(4);
+    expect(history.longestStreak).toBe(4);
+    const totals = history.days.map((d) => d.total);
+    expect(history.average).toBe(Math.round(totals.reduce((a, b) => a + b, 0) / 3));
+    expect(history.best?.total).toBe(Math.max(...totals));
+  });
+
+  it("waits for the end-of-day job before showing a day", async () => {
+    await playDay("p-hist-wait", "2028-02-01");
+    expect((await getHistory(store, "p-hist-wait", at("2028-02-02", 0.02))).days).toEqual([]);
+    await finalize("2028-02-01");
+    expect((await getHistory(store, "p-hist-wait", at("2028-02-02", 9))).days).toHaveLength(1);
+  });
+
+  it("shows a partly played day without a tier or rank, and doesn't count it", async () => {
+    const date = "2028-03-01";
+    const today = await getToday(store, "p-hist-half", at(date, 9), "https://x");
+    await submitGuess(store, "p-hist-half", today.questions[0].id, 500, at(date, 9));
+    await finalize(date);
+
+    const history = await getHistory(store, "p-hist-half", at("2028-03-02", 9));
+    expect(history.days).toHaveLength(1);
+    const [day] = history.days;
+    expect(day.answered).toBe(1);
+    expect(day.complete).toBe(false);
+    expect(day.tier).toBeNull();
+    expect(day.topPercent).toBeNull();
+    expect(history).toMatchObject({ played: 0, average: null, best: null, streak: 0, longestStreak: 0 });
+  });
+
+  it("is empty for a new sheep", async () => {
+    expect(await getHistory(store, "p-hist-new", at("2028-03-02", 9))).toEqual({
+      today: "2028-03-02",
+      days: [],
+      played: 0,
+      average: null,
+      best: null,
+      streak: 0,
+      longestStreak: 0,
+    });
   });
 });

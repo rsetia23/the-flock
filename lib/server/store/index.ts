@@ -7,6 +7,7 @@ import type { Store } from "./types";
 export type * from "./types";
 
 let store: Store | undefined;
+let memory = false;
 
 /** FLOCK_FAKE_CROWD=0 starts each local day with no crowd, to try being the first sheep. */
 const fakeCrowd = (): number | undefined => {
@@ -39,11 +40,13 @@ export const getStore = (): Store => {
   if (store) return store;
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  memory = true; // every branch but Supabase (and the production error) is in memory
   if (process.env.MEDIAN_STORE === "demo") {
     store = createMemoryStore(undefined, fakeCrowd());
   } else if (process.env.MEDIAN_STORE === "memory") {
     store = createMemoryStore(localSchedule(), fakeCrowd());
   } else if (url && key) {
+    memory = false;
     store = createSupabaseStore(url, key);
   } else if (process.env.NODE_ENV !== "production") {
     console.warn("[median] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set: using the in-memory store.");
@@ -52,4 +55,10 @@ export const getStore = (): Store => {
     throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in production.");
   }
   return store;
+};
+
+/** True when the game runs on the in-memory store: local dev, demo mode and e2e tests. Never on the real database. */
+export const usingMemoryStore = (): boolean => {
+  getStore();
+  return memory;
 };

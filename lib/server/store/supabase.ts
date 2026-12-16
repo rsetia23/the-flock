@@ -44,6 +44,8 @@ type Client = SupabaseClient<Database>;
 /** PostgREST caps responses at 1000 rows by default. */
 const PAGE = 1000;
 const UNIQUE_VIOLATION = "23505";
+/** Dates per `.in()` filter: keeps the request URL short. 5 questions a day stays under PAGE. */
+const DATE_BATCH = 100;
 
 const fail = (what: string, error: { message: string }): never => {
   throw new Error(`Supabase ${what}: ${error.message}`);
@@ -94,6 +96,16 @@ export const createSupabaseStore = (url: string, serviceRoleKey: string): Store 
         fail("question", error);
       }
       return data;
+    },
+
+    async questionsForDates(dates) {
+      const rows: Question[] = [];
+      for (const batch of chunks([...new Set(dates)], DATE_BATCH)) {
+        const { data, error } = await db.from("questions").select("*").in("game_date", batch);
+        if (error) fail("questionsForDates", error);
+        rows.push(...(data ?? []));
+      }
+      return rows.sort((a, b) => a.game_date.localeCompare(b.game_date) || a.position - b.position);
     },
 
     async questionDates(from, to) {
@@ -185,6 +197,16 @@ export const createSupabaseStore = (url: string, serviceRoleKey: string): Store 
       const { data, error } = await db.from("day_cache").select("*").eq("game_date", date).maybeSingle();
       if (error) fail("dayStats", error);
       return data;
+    },
+
+    async dayStatsFor(dates) {
+      const rows: DayStats[] = [];
+      for (const batch of chunks([...new Set(dates)], DATE_BATCH)) {
+        const { data, error } = await db.from("day_cache").select("*").in("game_date", batch);
+        if (error) fail("dayStatsFor", error);
+        rows.push(...(data ?? []));
+      }
+      return rows;
     },
 
     async saveDayStats(stats) {

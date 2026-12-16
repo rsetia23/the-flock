@@ -3,7 +3,7 @@ import { validateGuess } from "./validation";
 import { streakOf } from "./streak";
 import { finalShareText, shareText, teaserPrompt } from "./share";
 import { playerDays } from "./totals";
-import { formatCompact, formatNumber } from "./format";
+import { formatCompact, formatGameDate, formatNumber } from "./format";
 
 describe("validateGuess", () => {
   const bounds = { min_valid: 1, max_valid: 1_000_000 };
@@ -167,5 +167,12 @@ describe("formatCompact", () => {
     expect(formatCompact(0.25)).toBe("1");
     expect(formatCompact(18)).toBe("18");
     expect(formatCompact(99.6)).toBe("100");
+  });
+});
+
+describe("formatGameDate", () => {
+  it("names the calendar day, whatever the machine's time zone", () => {
+    expect(formatGameDate("2026-12-14")).toBe("Mon, Dec 14");
+    expect(formatGameDate("2027-01-01")).toBe("Fri, Jan 1");
   });
 });
