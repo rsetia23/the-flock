@@ -39,4 +39,6 @@ export const TROLL_FILTER_MIN_GUESSES = 8;
 export const RATE_LIMIT = {
   perPlayer: { max: 15, windowMs: 60_000 },
   perIp: { max: 300, windowMs: 60_000 },
+  /** Starting or finishing a Google sign-in, per IP. Generous for shared networks, tight for scripts. */
+  signIn: { max: 30, windowMs: 10 * 60_000 },
 } as const;

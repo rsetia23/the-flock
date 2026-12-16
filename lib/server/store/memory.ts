@@ -8,7 +8,7 @@ import {
   scoreGuess,
   type GameDate,
 } from "@/lib/game";
-import type { DailyResult, DayStats, Guess, Question, QuestionStats, Store } from "./types";
+import type { Account, DailyResult, DayStats, Guess, Question, QuestionStats, Store } from "./types";
 
 /**
  * In-memory store for local development without Supabase. Data lives until the
@@ -52,6 +52,7 @@ interface MemoryState {
   questionStats: Map<string, QuestionStats>;
   dayStats: Map<GameDate, DayStats>;
   dailyResults: Map<string, DailyResult>;
+  accounts: Map<string, Account>;
 }
 
 const globalState = globalThis as typeof globalThis & { __medianMemory?: MemoryState };
@@ -63,7 +64,10 @@ const state: MemoryState = (globalState.__medianMemory ??= {
   questionStats: new Map(),
   dayStats: new Map(),
   dailyResults: new Map(),
+  accounts: new Map(),
 });
+// A dev server that kept its state across a reload of this file.
+state.accounts ??= new Map();
 
 const resultKey = (playerId: string, date: GameDate) => `${playerId}|${date}`;
 
@@ -251,5 +255,55 @@ export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays, crowd 
 
   async playerDailyResults(playerId) {
     return [...state.dailyResults.values()].filter((r) => r.player_id === playerId);
+  },
+
+  async accountByAuthUser(authUserId) {
+    const a = [...state.accounts.values()].find((x) => x.auth_user_id === authUserId);
+    return a ? { ...a } : null;
+  },
+
+  async accountByPlayer(playerId) {
+    const a = [...state.accounts.values()].find((x) => x.player_id === playerId);
+    return a ? { ...a } : null;
+  },
+
+  async createAccount({ auth_user_id, player_id }) {
+    const taken = [...state.accounts.values()].some((x) => x.auth_user_id === auth_user_id || x.player_id === player_id);
+    if (taken) return "taken";
+    const row: Account = { id: crypto.randomUUID(), auth_user_id, player_id, display_name: null, created_at: new Date().toISOString() };
+    state.accounts.set(row.id, row);
+    return { ...row };
+  },
+
+  async deleteAccount(id) {
+    state.accounts.delete(id);
+  },
+
+  // Same rules as the merge_player_days database function, all or nothing.
+  async mergePlayerDays(fromPlayer, toPlayer, { move, swap }) {
+    if (fromPlayer === toPlayer) return;
+    const moveDays = new Set(move);
+    const swapDays = new Set(swap);
+    const dayOf = (g: Guess) => state.questions.get(g.question_id)?.game_date ?? "";
+    const guesses = [...state.guesses.values()];
+    // A move onto a question the account already answered would break one-guess-per-question.
+    const answered = new Set(guesses.filter((g) => g.player_id === toPlayer).map((g) => g.question_id));
+    if (guesses.some((g) => g.player_id === fromPlayer && moveDays.has(dayOf(g)) && answered.has(g.question_id))) {
+      throw new Error("mergePlayerDays: the account already answered a question on a day being moved");
+    }
+    for (const g of guesses) {
+      const day = dayOf(g);
+      if (g.player_id === fromPlayer && (moveDays.has(day) || swapDays.has(day))) g.player_id = toPlayer;
+      else if (g.player_id === toPlayer && swapDays.has(day)) g.player_id = fromPlayer;
+    }
+    const rows = [...state.dailyResults.values()];
+    for (const r of rows) {
+      const from = r.player_id === fromPlayer && (moveDays.has(r.game_date) || swapDays.has(r.game_date));
+      const to = r.player_id === toPlayer && swapDays.has(r.game_date);
+      if (!from && !to) continue;
+      state.dailyResults.delete(resultKey(r.player_id, r.game_date));
+      r.player_id = from ? toPlayer : fromPlayer;
+    }
+    for (const r of rows) state.dailyResults.set(resultKey(r.player_id, r.game_date), r);
   },
 });

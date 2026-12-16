@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
+  Account,
   DailyResult,
   DayStats,
   Guess,
@@ -31,9 +32,15 @@ type Database = {
       daily_results: Table<DailyResult, DailyResult>;
       median_cache: Table<QuestionStats, QuestionStats>;
       day_cache: Table<DayStats, DayStats>;
+      accounts: Table<Account, Pick<Account, "auth_user_id" | "player_id"> & Partial<Account>>;
     };
     Views: Record<never, never>;
-    Functions: Record<never, never>;
+    Functions: {
+      merge_player_days: {
+        Args: { from_player: string; to_player: string; move_dates: string[]; swap_dates: string[] };
+        Returns: undefined;
+      };
+    };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;
   };
@@ -256,6 +263,40 @@ export const createSupabaseStore = (url: string, serviceRoleKey: string): Store 
           .range(from, to),
       );
       return rows.map((r) => r.total);
+    },
+
+    async accountByAuthUser(authUserId) {
+      const { data, error } = await db.from("accounts").select("*").eq("auth_user_id", authUserId).maybeSingle();
+      if (error) fail("accountByAuthUser", error);
+      return data;
+    },
+
+    async accountByPlayer(playerId) {
+      const { data, error } = await db.from("accounts").select("*").eq("player_id", playerId).maybeSingle();
+      if (error) fail("accountByPlayer", error);
+      return data;
+    },
+
+    async createAccount(account) {
+      const { data, error } = await db.from("accounts").insert(account).select("*").single();
+      if (error?.code === UNIQUE_VIOLATION) return "taken";
+      if (error) fail("createAccount", error);
+      return data as Account;
+    },
+
+    async deleteAccount(id) {
+      const { error } = await db.from("accounts").delete().eq("id", id);
+      if (error) fail("deleteAccount", error);
+    },
+
+    async mergePlayerDays(fromPlayer, toPlayer, plan) {
+      const { error } = await db.rpc("merge_player_days", {
+        from_player: fromPlayer,
+        to_player: toPlayer,
+        move_dates: plan.move,
+        swap_dates: plan.swap,
+      });
+      if (error) fail("mergePlayerDays", error);
     },
 
     async playerDailyResults(playerId) {

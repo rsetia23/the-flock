@@ -39,8 +39,8 @@ export default function PrivacyPage() {
 
         <Section title="The short version">
           <p>
-            You can play The Flock without an account. We don&apos;t ask for your name or email, and there are no ads,
-            analytics or trackers. Your browser gets a random id so the game can remember your guesses, scores and
+            You can play The Flock without an account. Unless you choose to sign in with Google, we don&apos;t know your
+            name or email, and there are no ads, analytics or trackers. Your browser gets a random id so the game can remember your guesses, scores and
             streak. That id isn&apos;t linked to who you are. We don&apos;t sell or rent anything we hold.
           </p>
         </Section>
@@ -53,6 +53,11 @@ export default function PrivacyPage() {
               last visit.
             </li>
             <li>
+              <strong>A short-lived sign-in cookie</strong> (<code className={code}>flock_signin</code>), only while you
+              sign in with Google. It holds a one-time code that proves the sign-in started here, and is deleted as soon
+              as you&apos;re back, or after 10 minutes.
+            </li>
+            <li>
               <strong>A few settings in your browser&apos;s local storage:</strong> your light or dark theme, whether
               you&apos;ve seen the how-to-play guide, and whether you&apos;ve dismissed yesterday&apos;s recap or the
               notice about the game&apos;s move to a new address. These never leave your device.
@@ -63,7 +68,10 @@ export default function PrivacyPage() {
         <Section title="What's stored on our servers">
           <ul className={list}>
             <li>Your guesses, with the time you made them, and the scores and daily totals worked out from them.</li>
-            <li>All of it is linked only to your random player id, never to a name, email or account.</li>
+            <li>
+              All of it is linked only to your random player id. If you sign in, that id is also linked to your account
+              (below).
+            </li>
             <li>
               It&apos;s kept for as long as the game runs: each day&apos;s guesses make up that day&apos;s flock, so
               they stay part of its final median and scores.
@@ -74,6 +82,26 @@ export default function PrivacyPage() {
             spread of scores. Your id and your individual guesses are never shown to anyone. A result you share only
             contains what&apos;s in the share text.
           </p>
+        </Section>
+
+        <Section title="Signing in with Google (optional)">
+          <p>
+            Signing in keeps your streak and history on any device. If you do, we store your Google account&apos;s
+            email address and an account id, linked to your random player id. That&apos;s all: we don&apos;t get your
+            Google password, contacts or anything else from your Google account.
+          </p>
+          <ul className={list}>
+            <li>Your email is never shown to other players, and we never send marketing email.</li>
+            <li>
+              Signing in on another device brings that device&apos;s days into your history. Every day is kept, and for
+              a day played on both, the better final result counts.
+            </li>
+            <li>Signing out gives this browser a new random id. Your days stay with your account.</li>
+            <li>
+              <strong>Deleting your account</strong> (on the history page) removes your email and the account. Your
+              days stay on that device as an anonymous player&apos;s, the same as for anyone who never signed in.
+            </li>
+          </ul>
         </Section>
 
         <Section title="IP addresses">
@@ -90,8 +118,11 @@ export default function PrivacyPage() {
               <strong>Vercel</strong> hosts the site.
             </li>
             <li>
-              <strong>Supabase</strong> hosts the database. Only our server can read it: your browser never talks to
-              it directly.
+              <strong>Google</strong> confirms who you are, only if you choose to sign in with Google.
+            </li>
+            <li>
+              <strong>Supabase</strong> hosts the database and handles signing in with Google. Only our server can
+              read the database: your browser never talks to it directly.
             </li>
           </ul>
           <p>Fonts are served from this site, so loading the game doesn&apos;t contact anyone else.</p>
@@ -99,7 +130,8 @@ export default function PrivacyPage() {
 
         <Section title="Removing your data">
           <p>
-            Clearing this site&apos;s cookies removes the link between your browser and your past days. What stays on
+            If you&apos;ve signed in, delete your account on the history page, or email us. Without an account, clearing
+            this site&apos;s cookies removes the link between your browser and your past days. What stays on
             the server is then a set of guesses under a random id that no one can connect to you, including us: since
             we don&apos;t know who you are, we have no way to look up your days from an email.
           </p>
@@ -114,8 +146,7 @@ export default function PrivacyPage() {
 
         <Section title="Changes">
           <p>
-            If what we store changes, for example when optional sign-in arrives, this page will say so before it
-            happens, with a new date at the top. A real change gets a note on the site, not a silent edit.
+            If what we store changes, this page will say so before it happens, with a new date at the top. A real change gets a note on the site, not a silent edit.
           </p>
         </Section>
 
