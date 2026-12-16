@@ -117,3 +117,12 @@ test("every visit renews the player cookie for another 400 days", async ({ reque
   expect(again).toMatch(/Max-Age=34560000/);
   expect(again?.split(";")[0]).toBe(first?.split(";")[0]);
 });
+
+test("the privacy page is linked from every page", async ({ page }) => {
+  await openGame(page);
+  await page.getByRole("link", { name: "Privacy" }).click();
+  await expect(page.getByRole("heading", { name: "Privacy", level: 2 })).toBeVisible();
+  await expect(page.getByText("median_pid")).toBeVisible();
+  await page.getByRole("link", { name: "Back to the flock" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
