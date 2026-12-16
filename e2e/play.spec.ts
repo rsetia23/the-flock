@@ -105,3 +105,15 @@ test("a day you haven't played can't be opened", async ({ page }) => {
   const res = await page.request.get("/api/history/2999-01-01");
   expect(res.status()).toBe(404);
 });
+
+test("every visit renews the player cookie for another 400 days", async ({ request }) => {
+  const cookieOf = (headers: { name: string; value: string }[]) =>
+    headers.find((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("median_pid="))?.value;
+
+  const first = cookieOf((await request.get("/api/today")).headersArray());
+  expect(first).toMatch(/Max-Age=34560000/);
+  // A returning player (the request context keeps the cookie) gets the same id, renewed.
+  const again = cookieOf((await request.get("/api/today")).headersArray());
+  expect(again).toMatch(/Max-Age=34560000/);
+  expect(again?.split(";")[0]).toBe(first?.split(";")[0]);
+});
