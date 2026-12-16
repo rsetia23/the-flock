@@ -15,7 +15,7 @@ const MESSAGES: Record<string, string> = {
 export default function SignInPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Screen>
-      <Header autoOpenHelp={false} />
+      <Header autoOpenHelp={false} account={false} />
       <Suspense fallback={null}>
         <SignInForm searchParams={searchParams} />
       </Suspense>

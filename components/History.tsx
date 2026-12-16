@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { HistoryDay, HistoryResponse } from "@/lib/api-types";
 import { formatGameDate, tierById } from "@/lib/game";
+import { AccountCard } from "./AccountCard";
 import { Header, Screen } from "./Chrome";
 import { HistoryCalendar } from "./HistoryCalendar";
 import { Sheep } from "./Sheep";
@@ -81,6 +82,8 @@ export function History() {
           Today&apos;s flock
         </Link>
       </div>
+
+      <AccountCard streak={view.kind === "ready" ? view.history.streak : null} />
 
       {view.kind === "loading" && (
         <div className="flex flex-col items-center gap-3 py-24 text-muted" role="status">

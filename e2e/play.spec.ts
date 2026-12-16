@@ -126,3 +126,95 @@ test("the privacy page is linked from every page", async ({ page }) => {
   await page.getByRole("link", { name: "Back to the flock" }).click();
   await expect(page).toHaveURL(/\/$/);
 });
+
+// Accounts use the dev stand-in for Google here (in-memory store only):
+// /auth/google?as=<name>@example.com signs in as that person.
+const signIn = async (page: Page, as: string) => {
+  await page.goto(`/auth/google?next=/history&as=${as}`);
+  await expect(page).toHaveURL(/\/history$/); // the ?signin= result is shown, then removed
+};
+const pastDays = (page: Page) => page.getByRole("list", { name: "Past days, newest first" }).getByRole("listitem");
+/** How many past days the page lists, once the list has loaded. */
+const countPastDays = async (page: Page) => {
+  await expect(pastDays(page).first()).toBeVisible();
+  return pastDays(page).count();
+};
+
+test("signing in keeps your history, and follows you to another device", async ({ browser, page }) => {
+  const who = `merge-${test.info().project.name}@example.com`;
+  await page.goto("/api/dev/seed-history?days=30");
+  await expect(page.getByRole("region", { name: "Save your streak" })).toBeVisible();
+  const before = await countPastDays(page);
+
+  await signIn(page, who);
+  await expect(page.getByText("Your streak is saved.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your account" })).toContainText(who);
+  await expect(pastDays(page)).toHaveCount(before);
+
+  // A second device that played today first, then signs in to the same account.
+  const laptop = await browser.newContext();
+  const other = await laptop.newPage();
+  await openGame(other);
+  for (let i = 0; i < 4; i++) await answer(other, "50", "Next pasture");
+  await answer(other, "50", "See today's results");
+  await expect(other.getByRole("link", { name: "Save your streak with Google" })).toBeVisible();
+  await signIn(other, who);
+  await expect(other.getByText("this device's days joined your history")).toBeVisible();
+  await expect(pastDays(other)).toHaveCount(before);
+  await other.goto("/");
+  await expect(other.getByText("today's flock")).toBeVisible(); // today's game came along
+  await laptop.close();
+});
+
+test("the header account button leads to your account", async ({ page }) => {
+  await openGame(page);
+  await page.getByRole("link", { name: "Sign in to save your streak" }).click();
+  await expect(page).toHaveURL(/\/history#account$/);
+  await expect(page.getByRole("region", { name: "Save your streak" })).toBeInViewport();
+
+  await signIn(page, `header-${test.info().project.name}@example.com`);
+  const button = page.getByRole("link", { name: "Your account" });
+  await expect(button).toHaveText("H");
+  await page.goto("/privacy");
+  await button.click();
+  await expect(page.getByRole("region", { name: "Your account" })).toBeInViewport();
+
+  // Deleting the account turns the header button back into "sign in".
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await page.getByRole("region", { name: "Your account" }).getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("link", { name: "Sign in to save your streak" })).toBeVisible();
+});
+
+test("signing out starts fresh; signing back in brings the days back", async ({ page }) => {
+  const who = `out-${test.info().project.name}@example.com`;
+  await page.goto("/api/dev/seed-history?days=30");
+  const before = await countPastDays(page);
+  await signIn(page, who);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("No finished days yet.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Save your streak" })).toBeVisible();
+
+  await signIn(page, who);
+  await expect(page.getByText("Welcome back")).toBeVisible();
+  await expect(pastDays(page)).toHaveCount(before);
+});
+
+test("deleting your account keeps your days on this device", async ({ page }) => {
+  await page.goto("/api/dev/seed-history?days=30");
+  const before = await countPastDays(page);
+  await signIn(page, `delete-${test.info().project.name}@example.com`);
+
+  const account = page.getByRole("region", { name: "Your account" });
+  await account.getByRole("button", { name: "Delete account" }).click();
+  await expect(account).toContainText("Your email is removed");
+  await account.getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("region", { name: "Save your streak" })).toBeVisible();
+  await expect(page.getByText("Your streak is saved.")).toBeHidden();
+  await expect(pastDays(page)).toHaveCount(before);
+});
+
+test("account changes only accept requests from the site itself", async ({ request }) => {
+  const res = await request.post("/api/account/sign-out", { headers: { Origin: "https://evil.example" } });
+  expect(res.status()).toBe(403);
+});

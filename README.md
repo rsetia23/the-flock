@@ -59,6 +59,10 @@ To try the history page with past days, visit `/api/dev/seed-history`: it plays 
 day since launch (up to 30) as your browser, locks them in, and opens `/history`. It only
 exists on the in-memory store.
 
+Signing in works locally too, without Google: on the in-memory store, "Sign in with
+Google" signs you in as `you@example.com`, and `/auth/google?next=/history&as=sam@example.com`
+picks someone else, to try a second device in another browser.
+
 The real question schedule is **not in this repo**, since it holds future answers.
 To play your own schedule locally, set `FLOCK_SCHEDULE` in `.env.local` to the path
 of a JSON file shaped like `supabase/demo-questions.json`. `npm run demo` always uses
@@ -76,6 +80,10 @@ npm run e2e        # Playwright: builds, starts in demo mode on :3100, plays a f
 
 1. Create a project, then run the files in `supabase/migrations/` in order in the SQL
    editor (or `supabase db push`).
+   For sign-in (`0003_accounts.sql`), also turn on the Google provider under
+   Authentication, with an OAuth client from Google Cloud whose redirect URI is the
+   project's `/auth/v1/callback`, and add `https://<your-domain>/auth/callback**` to
+   Authentication → URL Configuration → Redirect URLs.
 2. Seed questions: write a schedule (an array of days, each an array of 5 questions
    shaped like `supabase/demo-questions.json`) somewhere **outside the repo**, then
    `node scripts/generate-seed.mjs <schedule.json> [YYYY-MM-DD]` writes the SQL next to

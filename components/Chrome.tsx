@@ -3,8 +3,18 @@ import type { ReactNode } from "react";
 import { Sheep } from "./Sheep";
 import { HowToPlay } from "./HowToPlay";
 import { ThemeToggle } from "./ThemeToggle";
+import { AccountButton } from "./AccountButton";
 
-export function Header({ puzzle, autoOpenHelp = true }: { puzzle?: number; autoOpenHelp?: boolean }) {
+export function Header({
+  puzzle,
+  autoOpenHelp = true,
+  account = true,
+}: {
+  puzzle?: number;
+  autoOpenHelp?: boolean;
+  /** Show the account button (not on the admin pages). */
+  account?: boolean;
+}) {
   return (
     <header className="flex items-center justify-between gap-2">
       <h1 className="flex items-center gap-1.5 whitespace-nowrap font-display text-[23px] font-bold leading-none tracking-tight min-[360px]:gap-2 min-[360px]:text-[28px] md:text-[34px]">
@@ -13,12 +23,14 @@ export function Header({ puzzle, autoOpenHelp = true }: { puzzle?: number; autoO
       </h1>
       <div className="flex items-center gap-1.5 min-[360px]:gap-2.5">
         {puzzle !== undefined && (
-          <span className="whitespace-nowrap rounded-full border-[2.5px] border-ink bg-card px-2.5 py-1 font-display text-sm font-semibold shadow-sticker-sm min-[360px]:px-3">
+          // Phones have no room for it next to four buttons: there the progress line says the day instead.
+          <span className="hidden whitespace-nowrap rounded-full border-[2.5px] border-ink bg-card px-2.5 py-1 font-display text-sm font-semibold shadow-sticker-sm min-[360px]:px-3 md:inline">
             Day {puzzle}
           </span>
         )}
         <HowToPlay autoOpen={autoOpenHelp} />
         <ThemeToggle />
+        {account && <AccountButton />}
       </div>
     </header>
   );
@@ -26,10 +38,11 @@ export function Header({ puzzle, autoOpenHelp = true }: { puzzle?: number; autoO
 
 export type BarState = "done" | "current" | "todo";
 
-export function Progress({ bars, current }: { bars: BarState[]; current: number }) {
+export function Progress({ bars, current, puzzle }: { bars: BarState[]; current: number; puzzle?: number }) {
   return (
     <div>
       <p className="mb-1.5 font-display text-sm font-semibold text-label">
+        {puzzle !== undefined && <span className="md:hidden">Day {puzzle} · </span>}
         Pasture {current} of {bars.length}
       </p>
       <ol className="flex gap-1.5" aria-label={`Pasture ${current} of ${bars.length}`}>

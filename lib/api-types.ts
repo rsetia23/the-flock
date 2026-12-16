@@ -149,6 +149,13 @@ export interface PastDayResponse {
   next: string | null;
 }
 
+/** Whether this browser is signed in (its player has an account). */
+export interface AccountResponse {
+  signedIn: boolean;
+  /** The Google account's email, from Supabase. Null when signed out. */
+  email: string | null;
+}
+
 export interface ApiError {
   error: string;
   code?: "not_found" | "closed" | "invalid" | "duplicate" | "rate_limited" | "unfinished" | "no_puzzle";

@@ -1,4 +1,4 @@
-import type { GameDate } from "@/lib/game";
+import type { GameDate, MergePlan } from "@/lib/game";
 
 export interface Question {
   id: string;
@@ -50,6 +50,17 @@ export interface DayStats {
   updated_at: string;
 }
 
+/** An optional account: a Supabase Auth user linked to one player id. */
+export interface Account {
+  id: string;
+  /** Supabase auth.users id. The email lives there and isn't copied. */
+  auth_user_id: string;
+  player_id: string;
+  /** For friends groups later. */
+  display_name: string | null;
+  created_at: string;
+}
+
 export interface NewGuess {
   question_id: string;
   player_id: string;
@@ -92,4 +103,15 @@ export interface Store {
   /** Totals of players who answered at least `minAnswered` questions that day. */
   dailyTotals(date: GameDate, minAnswered: number): Promise<number[]>;
   playerDailyResults(playerId: string): Promise<DailyResult[]>;
+
+  accountByAuthUser(authUserId: string): Promise<Account | null>;
+  accountByPlayer(playerId: string): Promise<Account | null>;
+  /** "taken" if that auth user or player already has an account (two sign-ins at once). */
+  createAccount(account: { auth_user_id: string; player_id: string }): Promise<Account | "taken">;
+  deleteAccount(id: string): Promise<void>;
+  /**
+   * Fold a device player's days into an account's player, all or nothing (see
+   * planMerge). Throws, changing nothing, if the plan no longer fits the data.
+   */
+  mergePlayerDays(fromPlayer: string, toPlayer: string, plan: MergePlan): Promise<void>;
 }

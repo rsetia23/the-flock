@@ -119,7 +119,7 @@ export function Game() {
 
       {today?.yesterday && view.kind !== "loading" && <YesterdayRecap recap={today.yesterday} />}
 
-      {(view.kind === "question" || view.kind === "reveal") && <Progress bars={bars} current={currentNumber} />}
+      {(view.kind === "question" || view.kind === "reveal") && <Progress bars={bars} current={currentNumber} puzzle={today?.puzzle} />}
 
       {view.kind === "loading" && (
         <div className="flex flex-col items-center gap-3 py-24 text-muted" role="status">

@@ -93,7 +93,7 @@ export default function AdminPage({ searchParams }: { searchParams: SearchParams
     <Suspense
       fallback={
         <Screen>
-          <Header autoOpenHelp={false} />
+          <Header autoOpenHelp={false} account={false} />
           <p className="py-24 text-center font-display font-semibold text-muted">Counting sheep…</p>
         </Screen>
       }
@@ -120,7 +120,7 @@ async function AdminDayView({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <Screen>
-      <Header autoOpenHelp={false} />
+      <Header autoOpenHelp={false} account={false} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-display text-sm font-semibold text-label">Admin · read-only</p>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import type { ResultsResponse } from "@/lib/api-types";
 import { EARLY_SHEEP_THRESHOLD, formatNumber, tierById } from "@/lib/game";
+import { GoogleSignIn, useAccount } from "./AccountCard";
 import { ScoreHill } from "./ScoreHill";
 import { Sheep } from "./Sheep";
 import { TierBadge } from "./TierBadge";
@@ -41,6 +42,7 @@ const chip = "rounded-full border-[2.5px] border-ink bg-card px-3 py-1 font-disp
 
 export function ResultsScreen({ results }: { results: ResultsResponse }) {
   const { state: copy, shareSheet, share } = useShare();
+  const [account] = useAccount();
   const overall = tierById(results.overallTier);
 
   return (
@@ -118,6 +120,12 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
         <Link href="/history" className="font-display font-semibold text-ink underline underline-offset-4">
           See your past days
         </Link>
+        {account && !account.signedIn && (
+          <div className="mt-2 flex flex-col items-center gap-2">
+            <p className="text-sm">Keep your streak on any device:</p>
+            <GoogleSignIn label="Save your streak with Google" />
+          </div>
+        )}
       </div>
     </div>
   );

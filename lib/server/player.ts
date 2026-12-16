@@ -34,5 +34,12 @@ export const ensurePlayerId = async (): Promise<string> => {
   return id;
 };
 
-/** Make `id` this browser's player (used by the domain handoff). */
+/** Make `id` this browser's player (used by the domain handoff and by signing in). */
 export const adoptPlayerId = setPlayerCookie;
+
+/** Give this browser a brand-new anonymous player (signing out). */
+export const startNewPlayer = async (): Promise<string> => {
+  const id = randomUUID();
+  await setPlayerCookie(id);
+  return id;
+};
