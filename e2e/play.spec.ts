@@ -77,14 +77,31 @@ test("past days show final scores and streaks", async ({ page }) => {
   await expect(days.first()).toContainText(/Day \d+/);
   await expect(days.first()).toContainText("/500");
 
-  // The calendar opens on this month; tapping a played day jumps to its row.
+  // The calendar opens on this month; tapping a played day opens it in full.
   const calendar = page.getByRole("region", { name: "Calendar of past days" });
   await expect(calendar.getByRole("button", { name: "Next month" })).toBeDisabled();
   const firstRow = await days.first().textContent();
   const day = firstRow?.match(/Day (\d+)/)?.[1];
-  const cell = calendar.getByRole("button", { name: new RegExp(`^Day ${day},`) });
+  const cell = calendar.getByRole("link", { name: new RegExp(`^Day ${day},`) });
   // On the 1st, the newest past day is in last month.
   if ((await cell.count()) === 0) await calendar.getByRole("button", { name: "Previous month" }).click();
   await cell.click();
-  await expect(days.first()).toBeInViewport();
+
+  await expect(page).toHaveURL(/\/history\/\d{4}-\d{2}-\d{2}$/);
+  await expect(page.getByText(new RegExp(`^Day ${day} · .+ · final$`))).toBeVisible();
+  const pastures = page.getByRole("list", { name: "That day's pastures" }).getByRole("listitem");
+  await expect(pastures).toHaveCount(5);
+  await expect(pastures.first()).toContainText("Real answer");
+  await pastures.first().getByRole("button", { name: /Show the meadow/ }).click();
+  await expect(pastures.first().getByRole("button", { name: "Hide the meadow" })).toBeVisible();
+
+  await page.getByRole("link", { name: "‹ Your past days" }).click();
+  await expect(page.getByText("Longest streak")).toBeVisible();
+});
+
+test("a day you haven't played can't be opened", async ({ page }) => {
+  await page.goto("/history/2026-12-12");
+  await expect(page.getByText("That day isn't in your history.")).toBeVisible();
+  const res = await page.request.get("/api/history/2999-01-01");
+  expect(res.status()).toBe(404);
 });

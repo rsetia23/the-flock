@@ -137,6 +137,18 @@ export interface HistoryResponse {
   longestStreak: number;
 }
 
+/** One locked past day in full: only the questions this player answered. */
+export interface PastDayResponse {
+  day: HistoryDay;
+  /** Final reveals for the questions answered, in order. */
+  questions: RevealResponse[];
+  /** Positions of questions not answered that day. Their prompts and answers stay hidden. */
+  unanswered: number[];
+  /** Neighbouring days in this player's history, for stepping through it. */
+  previous: string | null;
+  next: string | null;
+}
+
 export interface ApiError {
   error: string;
   code?: "not_found" | "closed" | "invalid" | "duplicate" | "rate_limited" | "unfinished" | "no_puzzle";

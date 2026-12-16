@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HILL_BUCKETS, addDays, scoreGuess, startOfGameDate } from "@/lib/game";
-import { describeFinalize, finalizePastDays, getHistory, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
+import { describeFinalize, finalizePastDays, getHistory, getPastDay, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
 import { createMemoryStore } from "./store/memory";
 
 // The memory store seeds each date with a fake crowd of 120 sheep.
@@ -406,5 +406,66 @@ describe("history", () => {
       streak: 0,
       longestStreak: 0,
     });
+  });
+});
+
+describe("a past day in full", () => {
+  const finalize = (date: string) => finalizePastDays(store, at(addDays(date, 1), 0.1));
+
+  it("shows the final reveal for every question played, matching the history", async () => {
+    for (const date of ["2028-05-01", "2028-05-02", "2028-05-04"]) {
+      await playDay("p-past", date);
+      await finalize(date);
+    }
+    const now = at("2028-05-06", 9);
+    const res = await getPastDay(store, "p-past", "2028-05-02", now);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const { day, questions, unanswered, previous, next } = res.data;
+    expect(questions.map((q) => q.position)).toEqual([1, 2, 3, 4, 5]);
+    expect(unanswered).toEqual([]);
+    expect(questions.every((q) => !q.provisional && q.guess === 500)).toBe(true);
+    expect(day.total).toBe(questions.reduce((sum, q) => sum + q.score, 0));
+    const history = await getHistory(store, "p-past", now);
+    expect(day).toEqual(history.days.find((d) => d.date === "2028-05-02"));
+    // Steps through the days played, skipping the gap.
+    expect([previous, next]).toEqual(["2028-05-01", "2028-05-04"]);
+    const last = await getPastDay(store, "p-past", "2028-05-04", now);
+    expect(last.ok && [last.data.previous, last.data.next]).toEqual(["2028-05-02", null]);
+  });
+
+  it("is the same 404 for today, the future, an unlocked day, a day not played and junk", async () => {
+    await playDay("p-past-404", "2028-06-01");
+    await finalize("2028-06-01");
+    await playDay("p-past-404", "2028-06-02"); // played, not locked yet
+    await playDay("p-past-404", "2028-06-03"); // today
+    await playDay("p-other", "2028-05-31"); // someone else's day
+    await finalize("2028-05-31");
+    const now = at("2028-06-03", 0.02); // before the job locks 06-02
+    for (const date of ["2028-06-03", "2028-06-04", "2028-06-02", "2028-05-31", "2028-6-1", "../today", ""]) {
+      const res = await getPastDay(store, "p-past-404", date, now);
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect([res.status, res.error.code]).toEqual([404, "not_found"]);
+    }
+    expect((await getPastDay(store, "p-past-404", "2028-06-01", now)).ok).toBe(true);
+  });
+
+  it("never shows a skipped question's prompt or answer", async () => {
+    const date = "2028-07-01";
+    const today = await getToday(store, "p-past-half", at(date, 9), "https://x");
+    await submitGuess(store, "p-past-half", today.questions[1].id, 500, at(date, 9));
+    await submitGuess(store, "p-past-half", today.questions[3].id, 500, at(date, 9));
+    await finalize(date);
+
+    const res = await getPastDay(store, "p-past-half", date, at("2028-07-02", 9));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.questions.map((q) => q.position)).toEqual([2, 4]);
+    expect(res.data.unanswered).toEqual([1, 3, 5]);
+    const body = JSON.stringify(res.data);
+    for (const i of [0, 2, 4]) {
+      expect(body).not.toContain(today.questions[i].prompt);
+      expect(body).not.toContain(today.questions[i].id);
+    }
   });
 });
