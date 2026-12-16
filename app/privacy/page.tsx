@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 };
 
 const UPDATED = "December 15, 2026";
+const CONTACT = "support@playtheflock.com";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -99,7 +100,8 @@ export default function PrivacyPage() {
         <Section title="Removing your data">
           <p>
             Clearing this site&apos;s cookies removes the link between your browser and your past days. What stays on
-            the server is then a set of guesses under a random id that no one can connect to you.
+            the server is then a set of guesses under a random id that no one can connect to you, including us: since
+            we don&apos;t know who you are, we have no way to look up your days from an email.
           </p>
         </Section>
 
@@ -114,6 +116,16 @@ export default function PrivacyPage() {
           <p>
             If what we store changes, for example when optional sign-in arrives, this page will say so before it
             happens, with a new date at the top. A real change gets a note on the site, not a silent edit.
+          </p>
+        </Section>
+
+        <Section title="Contact">
+          <p>
+            Questions about your data, or anything on this page: email{" "}
+            <a href={`mailto:${CONTACT}`} className="font-semibold underline underline-offset-4">
+              {CONTACT}
+            </a>
+            .
           </p>
         </Section>
 
