@@ -31,7 +31,7 @@ export default function PrivacyPage() {
   return (
     <Screen>
       <Header autoOpenHelp={false} />
-      <article className="sticker flex max-w-3xl flex-col gap-6 px-5 py-6 leading-relaxed md:px-8 md:py-8">
+      <article className="sticker mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-6 leading-relaxed md:px-8 md:py-8">
         <div>
           <h2 className="font-display text-3xl font-bold">Privacy</h2>
           <p className="mt-1 text-sm text-muted">Last updated {UPDATED}</p>
@@ -160,7 +160,7 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
-        <Link href="/" className="btn btn-primary h-12 self-start px-6 text-lg">
+        <Link href="/" className="btn btn-primary h-12 self-center px-6 text-lg">
           Back to the flock
         </Link>
       </article>
