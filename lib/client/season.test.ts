@@ -3,14 +3,14 @@ import { isWinter } from "./season";
 import { WINTER_COLORS, WINTER_ICON, themeScript } from "./theme";
 
 describe("isWinter", () => {
-  it("is on from Dec 18 through Dec 26", () => {
-    expect(isWinter(12, 18)).toBe(true);
+  it("is on from Dec 17 through Dec 26", () => {
+    expect(isWinter(12, 17)).toBe(true);
     expect(isWinter(12, 25)).toBe(true);
     expect(isWinter(12, 26)).toBe(true);
   });
 
   it("is off outside the window, including the rest of the year", () => {
-    expect(isWinter(12, 17)).toBe(false);
+    expect(isWinter(12, 16)).toBe(false);
     expect(isWinter(12, 27)).toBe(false);
     expect(isWinter(1, 1)).toBe(false);
     expect(isWinter(7, 4)).toBe(false);
@@ -44,10 +44,10 @@ describe("themeScript season", () => {
 
   it("turns winter on and off by the date in the game time zone", () => {
     vi.useFakeTimers();
-    // 03:00 UTC on Dec 18 is still Dec 17 in New York.
-    vi.setSystemTime(new Date("2026-12-18T03:00:00Z"));
+    // 03:00 UTC on Dec 17 is still Dec 16 in New York.
+    vi.setSystemTime(new Date("2026-12-17T03:00:00Z"));
     expect(runScript()).toMatchObject({ season: undefined, icons: [] });
-    vi.setSystemTime(new Date("2026-12-18T06:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-17T06:00:00Z"));
     expect(runScript()).toEqual({
       season: "winter",
       theme: "light",
