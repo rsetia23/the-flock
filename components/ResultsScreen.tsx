@@ -78,8 +78,8 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
         <button type="button" onClick={() => share(results.shareText)} className="btn btn-primary h-14 text-xl">
           {copy === "copied" ? "Copied!" : copy === "shared" ? "Shared!" : shareSheet ? "Share your score" : "Copy your score"}
         </button>
-        <p className="-mt-1 text-center text-sm text-muted" role="status">
-          {copy === "failed" ? "Couldn't reach the clipboard. Select the text below to copy it." : "Spoiler-free: no answers in it."}
+        <p className="text-center text-sm empty:hidden" role="status">
+          {copy === "failed" ? "Couldn't reach the clipboard. Select the text below to copy it." : null}
         </p>
         <pre
           className="sticker whitespace-pre-wrap break-words px-5 py-3 text-center font-body text-sm leading-relaxed"
