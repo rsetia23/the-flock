@@ -14,14 +14,19 @@ interface Props {
 
 function Stat({ label, value, unit, icon, note }: { label: string; value: number; unit: string; icon: ReactNode; note?: string }) {
   return (
-    <div className="sticker flex flex-col items-center px-2 py-2.5 text-center" style={{ borderRadius: 18 }}>
+    <div className="sticker relative flex flex-col items-center px-2 pb-4 pt-2.5 text-center" style={{ borderRadius: 18 }}>
       <span className="flex h-7 items-end justify-center" aria-hidden>
         {icon}
       </span>
       <span className="mt-1 font-display text-xs font-semibold text-muted">{label}</span>
       <span className="mt-0.5 font-display text-xl font-bold tabular-nums leading-tight">{formatNumber(value)}</span>
       <span className="text-[11px] text-muted">{unit}</span>
-      {note && <span className="mt-1 rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold text-muted">{note}</span>}
+      {/* Sits on the card's bottom edge like a sticker, so the three cards keep the same height. */}
+      {note && (
+        <span className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-[60%] whitespace-nowrap rounded-full border-2 border-ink bg-card px-2 py-0.5 font-display text-[11px] font-semibold text-muted">
+          {note}
+        </span>
+      )}
     </div>
   );
 }
@@ -67,7 +72,7 @@ export function RevealScreen({ reveal, last, onNext }: Props) {
         className="md:col-start-2 md:row-span-3 md:row-start-1"
       />
 
-      <div className="grid grid-cols-3 gap-2.5 md:col-start-1 md:row-start-2">
+      <div className="mb-2 grid grid-cols-3 gap-2.5 md:col-start-1 md:row-start-2">
         <Stat label="You" value={reveal.guess} unit={reveal.unit} icon={<Sheep size={30} color="#FF8A3D" />} />
         <Stat label="Flock" value={reveal.median} unit={reveal.unit} icon={<Sheep size={30} bell />} />
         <Stat label="Real answer" value={reveal.actual} unit={reveal.unit} icon={<Flag size={16} />} note="Not scored" />
