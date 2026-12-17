@@ -94,6 +94,12 @@ export function Sheep({ color, bell = false, wiggle = false, size = 64, flip = f
           <circle className="s-hat-trim" cx={37} cy={8} r={2.8} />
           <rect className="s-hat-trim" x={45} y={14.6} width={16} height={4.6} rx={2.3} transform="rotate(-6 53 17)" />
         </g>
+        {/* Party hat: hidden by CSS outside New Year's. */}
+        <g className="s-party">
+          <path className="s-party-cone" d="M45.5 18.5 L52 1.5 L60 16.5 Z" />
+          <path className="s-party-stripe" d="M47.8 12.6 L57.2 11.3 M49.7 7.5 L54.8 6.8" />
+          <circle className="s-party-pom" cx={52} cy={1.5} r={2.6} />
+        </g>
         {bell && (
           <g className={wiggle ? "bell-wiggle" : undefined}>
             <path className="s-collar" d="M44 33.5 Q50 37 56 33" />

@@ -42,8 +42,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-dvh">
-        {/* Winter snowfall, hidden by CSS outside the season. */}
-        <div className="snowfall" aria-hidden />
+        {/* Seasonal background (winter snow, New Year's confetti and fireworks), hidden by CSS outside the seasons. */}
+        <div className="season-fx" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </div>
         {children}
       </body>
     </html>
