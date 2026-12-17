@@ -19,7 +19,7 @@ const parseDigits = (text: string): number | null => {
 
 function Hill({ value }: { value: number | null }) {
   return (
-    <div className="relative h-[150px] overflow-hidden md:h-[210px] rounded-[22px] border-[2.5px] border-ink bg-panel" aria-hidden>
+    <div className="relative h-[136px] overflow-hidden rounded-[22px] border-[2.5px] border-ink bg-panel md:h-[210px]" aria-hidden>
       <svg viewBox="0 0 390 150" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
         <path d="M-10 118 Q 90 60 200 92 T 400 84 V 160 H -10 Z" className="hill-back fill-grass-light" />
         <path d="M-10 132 Q 110 82 215 108 T 400 112 V 160 H -10 Z" className="hill-front fill-grass stroke-ink" strokeWidth="2.5" />
@@ -53,21 +53,15 @@ export function QuestionScreen({ question, submitting, error, onSubmit }: Props)
 
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
-      <div className="flex flex-col gap-4 md:gap-5">
-      <section className="sticker px-5 py-4 md:px-7 md:py-6">
+      {/* Everything needed to play sits in one card, so the button stays on screen on small phones. */}
+      <form onSubmit={submit} className="sticker flex flex-col px-5 py-4 md:px-7 md:py-6">
         <p className="font-display text-sm font-semibold text-label">What will the flock say?</p>
         <h2 className="mt-1 font-display text-[22px] font-semibold leading-snug md:text-[28px]">{question.prompt}</h2>
         <p className="mt-2 text-sm text-muted">
           Don&apos;t guess the answer. Guess what <em>everyone else</em> guesses.
         </p>
-      </section>
 
-      <Hill value={value} />
-      </div>
-      <div className="flex flex-col gap-4 md:gap-5">
-
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <div className="sticker px-4 pb-4 pt-3">
+        <div className="mt-4 border-t-2 border-ink/10 pt-3">
           <label htmlFor={inputId} className="font-display text-sm font-semibold text-label">
             Your guess
           </label>
@@ -76,6 +70,7 @@ export function QuestionScreen({ question, submitting, error, onSubmit }: Props)
               id={inputId}
               inputMode="numeric"
               autoComplete="off"
+              enterKeyHint="go"
               placeholder="0"
               value={value === null ? "" : formatNumber(value)}
               onChange={(e) => setValue(parseDigits(e.target.value))}
@@ -89,17 +84,19 @@ export function QuestionScreen({ question, submitting, error, onSubmit }: Props)
           </p>
         </div>
 
-        <button type="submit" disabled={!inRange || submitting} className="btn btn-primary h-14 text-xl">
+        <button type="submit" disabled={!inRange || submitting} className="btn btn-primary mt-2 h-14 text-xl">
           {submitting ? "Joining…" : "Join the flock"}
         </button>
+
+        <p className="mt-3 text-center text-sm text-muted">
+          {question.guessCount === 0
+            ? "No sheep have grazed here yet today. Be the first!"
+            : `${formatNumber(question.guessCount)} ${question.guessCount === 1 ? "sheep has" : "sheep have"} grazed here today`}
+        </p>
       </form>
 
-      <p className="text-center text-sm text-muted">
-        {question.guessCount === 0
-          ? "No sheep have grazed here yet today. Be the first!"
-          : `${formatNumber(question.guessCount)} ${question.guessCount === 1 ? "sheep has" : "sheep have"} grazed here today`}
-      </p>
-      </div>
+      {/* A companion: the sheep echoes your number. The full meadow is the payoff after you guess. */}
+      <Hill value={value} />
     </div>
   );
 }
