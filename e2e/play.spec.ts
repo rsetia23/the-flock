@@ -24,6 +24,8 @@ const answer = async (page: Page, value: string, nextLabel: string) => {
   await page.getByRole("button", { name: "Join the flock" }).click();
   await expect(page.getByText("/100")).toBeVisible();
   await expect(page.getByText(/Closer than \d+% of sheep/)).toBeVisible();
+  // The real answer is shown for fun, and says so.
+  await expect(page.getByText("Not scored")).toBeVisible();
   await page.getByRole("button", { name: nextLabel }).click();
 };
 
@@ -33,9 +35,14 @@ test("plays all five questions and shows the results", async ({ page }) => {
   await answer(page, "50", "See today's results");
 
   await expect(page.getByText("today's flock")).toBeVisible();
-  // "Share result" where the phone's share sheet opens, "Copy result" elsewhere.
-  await expect(page.getByRole("button", { name: /^(Share|Copy) result$/ })).toBeVisible();
+  // "Share your score" where the phone's share sheet opens, "Copy your score" elsewhere.
+  const shareButton = page.getByRole("button", { name: /^(Share|Copy) your score$/ });
+  await expect(shareButton).toBeVisible();
   await expect(page.getByLabel("Share text preview")).toContainText("The Flock");
+  // Share comes right after the score, before the five per-question rows.
+  const shareTop = (await shareButton.boundingBox())?.y ?? Infinity;
+  const listTop = (await page.locator("ol").filter({ has: page.locator(".sheep") }).first().boundingBox())?.y ?? 0;
+  if (page.viewportSize()!.width < 768) expect(shareTop).toBeLessThan(listTop);
 });
 
 test("players can suggest a question after their results, and only there", async ({ page }) => {
