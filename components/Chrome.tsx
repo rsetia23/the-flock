@@ -66,13 +66,9 @@ export function Screen({ children }: { children: ReactNode }) {
   return (
     <main className="mx-auto flex w-full max-w-[430px] flex-col gap-4 px-4 pb-10 pt-5 md:max-w-[960px] md:gap-6 md:px-8 md:pt-10">
       {children}
-      <footer className="mt-4 flex justify-center gap-2 text-sm text-muted">
+      <footer className="mt-4 text-center text-sm text-muted">
         <Link href="/privacy" className="underline underline-offset-4 hover:text-ink">
           Privacy
-        </Link>
-        <span aria-hidden>·</span>
-        <Link href="/suggest" className="underline underline-offset-4 hover:text-ink">
-          Suggest a question
         </Link>
       </footer>
     </main>
