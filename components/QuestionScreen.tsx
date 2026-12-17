@@ -65,7 +65,7 @@ export function QuestionScreen({ question, submitting, error, onSubmit }: Props)
           <label htmlFor={inputId} className="font-display text-sm font-semibold text-label">
             Your guess
           </label>
-          <div className="mt-1 flex items-baseline gap-2 border-b-[2.5px] border-ink pb-1">
+          <div className="mt-1 flex items-center gap-2 border-b-[2.5px] border-ink pb-1">
             <input
               id={inputId}
               inputMode="numeric"
@@ -77,7 +77,9 @@ export function QuestionScreen({ question, submitting, error, onSubmit }: Props)
               className="focus-ring w-full min-w-0 rounded-md bg-transparent font-display text-[34px] font-bold tabular-nums outline-none placeholder:text-ink/25"
               aria-describedby={`${inputId}-hint`}
             />
-            <span className="shrink-0 font-display text-base font-semibold text-muted">{question.unit}</span>
+            <span className="max-w-[40%] shrink-0 rounded-lg bg-ink/10 px-2.5 py-1 text-center font-display text-sm font-semibold leading-tight text-muted">
+              {question.unit}
+            </span>
           </div>
           <p id={`${inputId}-hint`} className="mt-2 min-h-5 text-sm font-semibold text-flag" role="alert">
             {error ?? rangeHint}
