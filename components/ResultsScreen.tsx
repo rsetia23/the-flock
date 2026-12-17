@@ -65,11 +65,12 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
           <ScoreHill hill={results.hill} total={results.total} maxTotal={results.maxTotal} topPercent={results.topPercent} />
         )}
         {!results.locked && (
-          <p className="mt-3 text-xs text-muted">
-            {results.early &&
-              `The flock is still small, so early scores can move a lot and ranks show once ${EARLY_SHEEP_THRESHOLD} sheep have grazed. `}
-            Live score · final at midnight ET.
-          </p>
+          <div className="mt-3 text-xs text-muted">
+            {results.early && (
+              <p>Early flock: scores move a lot, and ranks show once {EARLY_SHEEP_THRESHOLD} sheep have played.</p>
+            )}
+            <p>Live score · final at midnight ET.</p>
+          </div>
         )}
       </section>
 

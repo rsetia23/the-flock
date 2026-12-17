@@ -29,6 +29,13 @@ const answer = async (page: Page, value: string, nextLabel: string) => {
   await page.getByRole("button", { name: nextLabel }).click();
 };
 
+test("on a small phone, the guess box and button show without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openGame(page);
+  await expect(page.getByLabel("Your guess")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Join the flock" })).toBeInViewport({ ratio: 1 });
+});
+
 test("plays all five questions and shows the results", async ({ page }) => {
   await openGame(page);
   for (let i = 0; i < 4; i++) await answer(page, "50", "Next pasture");
