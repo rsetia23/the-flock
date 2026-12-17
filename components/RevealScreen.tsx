@@ -50,11 +50,10 @@ export function RevealScreen({ reveal, last, onNext }: Props) {
               : `Early sheep! Only ${guesses} so far. Percentiles appear at ${EARLY_SHEEP_THRESHOLD}.`}
         </p>
         {reveal.provisional && (
-          <p className="mt-1 text-xs text-muted">
-            {reveal.early
-              ? "Early score: it will move as the flock grows. Your final score is here tomorrow."
-              : "Live score · final at midnight ET."}
-          </p>
+          <div className="mt-1 text-xs text-muted">
+            {reveal.early && <p>Early flock: scores move a lot until {EARLY_SHEEP_THRESHOLD} sheep have played.</p>}
+            <p>Live score · final at midnight ET.</p>
+          </div>
         )}
       </section>
 
