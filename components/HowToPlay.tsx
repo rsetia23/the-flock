@@ -111,9 +111,8 @@ export function HowToPlay({ autoOpen = true }: { autoOpen?: boolean }) {
           </p>
 
           <p className="text-[15px] leading-snug text-muted">
-            No account needed: your streak is saved in this browser. Clearing your browsing data, switching devices, or
-            playing in a private tab starts it over, so open it in your usual browser rather than inside another app.
-            If the flock grows, we&rsquo;ll add accounts so it follows you.
+            No account needed: your streak is saved in this browser. Clearing your browsing data or playing in a private
+            tab starts it over. To keep it on any device, tap the person button at the top and sign in with Google.
           </p>
 
           <button type="button" onClick={close} className="btn btn-primary w-full py-2.5 text-lg">

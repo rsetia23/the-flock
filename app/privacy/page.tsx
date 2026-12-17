@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "What The Flock stores about you, and what it doesn't.",
 };
 
-const UPDATED = "December 16, 2026";
+const UPDATED = "December 17, 2026";
 const CONTACT = "support@playtheflock.com";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -76,6 +76,12 @@ export default function PrivacyPage() {
               It&apos;s kept for as long as the game runs: each day&apos;s guesses make up that day&apos;s flock, so
               they stay part of its final median and scores.
             </li>
+            <li>
+              If you suggest a question, its text and the time you sent it, linked to your random player id so we can
+              limit how many one player sends. If you&apos;re signed in, that id belongs to your account. Only we read
+              suggestions, and they&apos;re never shown with your id. They&apos;re kept for as long as the game runs,
+              unless you ask us to remove one. Please don&apos;t put personal details in them.
+            </li>
           </ul>
           <p>
             Other players only ever see the crowd as a whole: the flock&apos;s median, the spread of guesses and the
@@ -106,8 +112,9 @@ export default function PrivacyPage() {
 
         <Section title="IP addresses">
           <p>
-            To stop scripted flooding, the game counts recent guesses per IP address for about a minute. That count is
-            kept only in memory and is never saved. Our hosting provider keeps standard request logs, which include IP
+            To stop scripted flooding, the game counts recent guesses per IP address for about a minute, and recent
+            question suggestions per IP address for about an hour. Those counts are kept only in memory and are never
+            saved. Our hosting provider keeps standard request logs, which include IP
             addresses, for a limited time.
           </p>
         </Section>
@@ -134,6 +141,10 @@ export default function PrivacyPage() {
             this site&apos;s cookies removes the link between your browser and your past days. What stays on
             the server is then a set of guesses under a random id that no one can connect to you, including us: since
             we don&apos;t know who you are, we have no way to look up your days from an email.
+          </p>
+          <p>
+            Question suggestions work the same way: deleting your account leaves them under an anonymous id. To have a
+            suggestion removed, email us its wording and we&apos;ll delete it.
           </p>
         </Section>
 

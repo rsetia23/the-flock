@@ -13,3 +13,4 @@ export * from "./scoreHill";
 export * from "./history";
 export * from "./calendar";
 export * from "./merge";
+export * from "./suggestion";

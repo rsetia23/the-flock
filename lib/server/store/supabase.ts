@@ -9,6 +9,7 @@ import type {
   Question,
   QuestionStats,
   Store,
+  Suggestion,
 } from "./types";
 
 /** supabase-js needs plain object types (interfaces aren't index-signature compatible). */
@@ -33,6 +34,7 @@ type Database = {
       median_cache: Table<QuestionStats, QuestionStats>;
       day_cache: Table<DayStats, DayStats>;
       accounts: Table<Account, Pick<Account, "auth_user_id" | "player_id"> & Partial<Account>>;
+      suggestions: Table<Suggestion, Pick<Suggestion, "player_id" | "text"> & Partial<Suggestion>>;
     };
     Views: Record<never, never>;
     Functions: {
@@ -287,6 +289,32 @@ export const createSupabaseStore = (url: string, serviceRoleKey: string): Store 
     async deleteAccount(id) {
       const { error } = await db.from("accounts").delete().eq("id", id);
       if (error) fail("deleteAccount", error);
+    },
+
+    async insertSuggestion(suggestion) {
+      const { data, error } = await db.from("suggestions").insert(suggestion).select("*").single();
+      if (error) fail("insertSuggestion", error);
+      return data as Suggestion;
+    },
+
+    async suggestionCountSince(playerId, since) {
+      const { count, error } = await db
+        .from("suggestions")
+        .select("id", { count: "exact", head: true })
+        .eq("player_id", playerId)
+        .gte("created_at", since.toISOString());
+      if (error) fail("suggestionCountSince", error);
+      return count ?? 0;
+    },
+
+    async recentSuggestions(limit) {
+      const { data, error } = await db
+        .from("suggestions")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (error) fail("recentSuggestions", error);
+      return data ?? [];
     },
 
     async mergePlayerDays(fromPlayer, toPlayer, plan) {

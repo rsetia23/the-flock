@@ -156,6 +156,10 @@ export interface AccountResponse {
   email: string | null;
 }
 
+export interface SuggestionResponse {
+  saved: true;
+}
+
 export interface ApiError {
   error: string;
   code?: "not_found" | "closed" | "invalid" | "duplicate" | "rate_limited" | "unfinished" | "no_puzzle";

@@ -42,3 +42,12 @@ export const RATE_LIMIT = {
   /** Starting or finishing a Google sign-in, per IP. Generous for shared networks, tight for scripts. */
   signIn: { max: 30, windowMs: 10 * 60_000 },
 } as const;
+
+/** Question suggestions from players: one line, a few an hour. */
+export const SUGGESTION = {
+  minLength: 8,
+  maxLength: 280,
+  perPlayer: { max: 3, windowMs: 60 * 60_000 },
+  /** Flood guard only: many players can share one IP. */
+  perIp: { max: 30, windowMs: 60 * 60_000 },
+} as const;

@@ -61,6 +61,14 @@ export interface Account {
   created_at: string;
 }
 
+/** A question a player suggested, for the admin to read. */
+export interface Suggestion {
+  id: string;
+  player_id: string;
+  text: string;
+  created_at: string;
+}
+
 export interface NewGuess {
   question_id: string;
   player_id: string;
@@ -114,4 +122,10 @@ export interface Store {
    * planMerge). Throws, changing nothing, if the plan no longer fits the data.
    */
   mergePlayerDays(fromPlayer: string, toPlayer: string, plan: MergePlan): Promise<void>;
+
+  insertSuggestion(suggestion: Omit<Suggestion, "id">): Promise<Suggestion>;
+  /** How many suggestions this player has sent at or after `since`. */
+  suggestionCountSince(playerId: string, since: Date): Promise<number>;
+  /** The newest suggestions first. */
+  recentSuggestions(limit: number): Promise<Suggestion[]>;
 }
