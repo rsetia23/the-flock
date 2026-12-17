@@ -68,9 +68,25 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
           <p className="mt-3 text-xs text-muted">
             {results.early &&
               `The flock is still small, so early scores can move a lot and ranks show once ${EARLY_SHEEP_THRESHOLD} sheep have grazed. `}
-            Your score and rank can still shift as more sheep play today. Come back tomorrow to see where you finished.
+            Live score · final at midnight ET.
           </p>
         )}
+      </section>
+
+      {/* Share sits right under the score: on a phone it comes before the per-question list. */}
+      <section className="flex flex-col gap-3 md:col-start-1 md:row-start-2">
+        <button type="button" onClick={() => share(results.shareText)} className="btn btn-primary h-14 text-xl">
+          {copy === "copied" ? "Copied!" : copy === "shared" ? "Shared!" : shareSheet ? "Share your score" : "Copy your score"}
+        </button>
+        <p className="-mt-1 text-center text-sm text-muted" role="status">
+          {copy === "failed" ? "Couldn't reach the clipboard. Select the text below to copy it." : "Spoiler-free: no answers in it."}
+        </p>
+        <pre
+          className="sticker whitespace-pre-wrap break-words px-5 py-3 text-center font-body text-sm leading-relaxed"
+          aria-label="Share text preview"
+        >
+          {results.shareText}
+        </pre>
       </section>
 
       <ol className="sticker divide-y-2 divide-ink/10 px-3 py-1 md:col-start-2 md:row-span-3 md:row-start-1 md:px-4 md:py-2">
@@ -99,20 +115,6 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
         })}
       </ol>
 
-      <section className="flex flex-col gap-3 md:col-start-1 md:row-start-2">
-        <pre
-          className="sticker whitespace-pre-wrap break-words px-5 py-3 text-center font-body text-base leading-relaxed"
-          aria-label="Share text preview"
-        >
-          {results.shareText}
-        </pre>
-        <button type="button" onClick={() => share(results.shareText)} className="btn btn-primary h-14 text-xl">
-          {copy === "copied" ? "Copied!" : copy === "shared" ? "Shared!" : shareSheet ? "Share result" : "Copy result"}
-        </button>
-        <p className="text-center text-sm empty:hidden" role="status">
-          {copy === "failed" ? "Couldn't reach the clipboard. Select the text above to copy it." : null}
-        </p>
-      </section>
 
       <div className="flex flex-col items-center gap-2 text-center text-muted md:col-start-1 md:row-start-3">
         <p>
