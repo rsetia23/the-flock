@@ -38,6 +38,29 @@ test("plays all five questions and shows the results", async ({ page }) => {
   await expect(page.getByLabel("Share text preview")).toContainText("The Flock");
 });
 
+test("players can suggest a question after their results, or from the footer", async ({ page }) => {
+  await openGame(page);
+  for (let i = 0; i < 4; i++) await answer(page, "50", "Next pasture");
+  await answer(page, "50", "See today's results");
+
+  const box = page.getByLabel("Got a question for the flock?");
+  await box.fill("How many windows does the Empire State Building have?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Thanks! 🐑")).toBeVisible();
+  await expect(box).toHaveValue("");
+
+  // Too short: the server says why, and nothing is saved.
+  await box.fill("cows?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText(/a bit short/)).toBeVisible();
+
+  await page.getByRole("link", { name: "Suggest a question" }).click();
+  await expect(page).toHaveURL(/\/suggest$/);
+  await expect(page.getByRole("heading", { name: "Suggest a question", level: 2 })).toBeVisible();
+  // The results screen stays in the DOM, hidden, for Back: count only what's showing.
+  await expect(page.getByRole("textbox", { name: "Got a question for the flock?" })).toHaveCount(1);
+});
+
 test("a reload picks up where you left off", async ({ page }) => {
   await openGame(page);
   const first = await page.getByRole("heading", { level: 2 }).textContent();

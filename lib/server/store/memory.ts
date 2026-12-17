@@ -8,7 +8,7 @@ import {
   scoreGuess,
   type GameDate,
 } from "@/lib/game";
-import type { Account, DailyResult, DayStats, Guess, Question, QuestionStats, Store } from "./types";
+import type { Account, DailyResult, DayStats, Guess, Question, QuestionStats, Store, Suggestion } from "./types";
 
 /**
  * In-memory store for local development without Supabase. Data lives until the
@@ -53,6 +53,7 @@ interface MemoryState {
   dayStats: Map<GameDate, DayStats>;
   dailyResults: Map<string, DailyResult>;
   accounts: Map<string, Account>;
+  suggestions: Suggestion[];
 }
 
 const globalState = globalThis as typeof globalThis & { __medianMemory?: MemoryState };
@@ -65,9 +66,11 @@ const state: MemoryState = (globalState.__medianMemory ??= {
   dayStats: new Map(),
   dailyResults: new Map(),
   accounts: new Map(),
+  suggestions: [],
 });
 // A dev server that kept its state across a reload of this file.
 state.accounts ??= new Map();
+state.suggestions ??= [];
 
 const resultKey = (playerId: string, date: GameDate) => `${playerId}|${date}`;
 
@@ -277,6 +280,23 @@ export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays, crowd 
 
   async deleteAccount(id) {
     state.accounts.delete(id);
+  },
+
+  async insertSuggestion({ player_id, text, created_at }) {
+    const row: Suggestion = { id: crypto.randomUUID(), player_id, text, created_at };
+    state.suggestions.push(row);
+    return { ...row };
+  },
+
+  async suggestionCountSince(playerId, since) {
+    return state.suggestions.filter((x) => x.player_id === playerId && new Date(x.created_at) >= since).length;
+  },
+
+  async recentSuggestions(limit) {
+    return [...state.suggestions]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, limit)
+      .map((x) => ({ ...x }));
   },
 
   // Same rules as the merge_player_days database function, all or nothing.

@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Header, Screen } from "@/components/Chrome";
 import { Meadow } from "@/components/Meadow";
-import { GAME_TZ, addDays, formatNumber, gameDateOf, type GameDate } from "@/lib/game";
+import { GAME_TZ, SUGGESTION, addDays, formatNumber, gameDateOf, type GameDate } from "@/lib/game";
 import { adminDay, type AdminQuestion } from "@/lib/server/admin";
 import { ADMIN_COOKIE, isAdminSession } from "@/lib/server/adminAuth";
 import { readPlayerId } from "@/lib/server/player";
@@ -14,6 +14,10 @@ import { getStore } from "@/lib/server/store";
 export const metadata: Metadata = { title: "Flock admin", robots: { index: false, follow: false } };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SUGGESTIONS_SHOWN = 50;
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { timeZone: GAME_TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 const time = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-US", { timeZone: GAME_TZ, hour: "numeric", minute: "2-digit" });
@@ -115,7 +119,11 @@ async function AdminDayView({ searchParams }: { searchParams: SearchParams }) {
   const date = asked > today ? today : asked;
   const spoilers = params.answers === "1";
 
-  const day = await adminDay(getStore(), date, await readPlayerId(), spoilers);
+  const store = getStore();
+  const [day, suggestions] = await Promise.all([
+    adminDay(store, date, await readPlayerId(), spoilers),
+    store.recentSuggestions(SUGGESTIONS_SHOWN),
+  ]);
   const link = (d: GameDate, answers = spoilers) => `/admin?date=${d}${answers ? "&answers=1" : ""}`;
 
   return (
@@ -165,6 +173,23 @@ async function AdminDayView({ searchParams }: { searchParams: SearchParams }) {
           ))}
         </div>
       )}
+
+      <section className="sticker flex flex-col gap-2 p-4 md:p-5">
+        <h2 className="font-display text-lg font-semibold">Suggested questions</h2>
+        {suggestions.length === 0 ? (
+          <p className="text-muted">None yet.</p>
+        ) : (
+          <ol className="divide-y-2 divide-ink/10">
+            {suggestions.map((s) => (
+              <li key={s.id} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:gap-3">
+                <span className="shrink-0 text-sm tabular-nums text-muted sm:w-32">{when(s.created_at)}</span>
+                <span className="break-words">{s.text}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className="text-xs text-muted">The newest {SUGGESTIONS_SHOWN}, all days. Players send at most {SUGGESTION.perPlayer.max} an hour.</p>
+      </section>
 
       <p className="text-sm text-muted">
         Viewing this page never adds guesses or changes scores. The real answer only shows on questions you&rsquo;ve

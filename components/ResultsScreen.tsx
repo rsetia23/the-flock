@@ -9,6 +9,7 @@ import { ScoreHill } from "./ScoreHill";
 import { Sheep } from "./Sheep";
 import { TierBadge } from "./TierBadge";
 import { useShare } from "./useShare";
+import { SuggestQuestion } from "./SuggestQuestion";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -126,6 +127,7 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
             <GoogleSignIn label="Save your streak with Google" />
           </div>
         )}
+        <SuggestQuestion className="mt-4" />
       </div>
     </div>
   );
