@@ -1,19 +1,32 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isWinter } from "./season";
-import { WINTER_COLORS, WINTER_ICON, themeScript } from "./theme";
+import { isSeason, seasonOn } from "./season";
+import { SEASON_COLORS, SEASON_ICONS, themeScript } from "./theme";
 
-describe("isWinter", () => {
-  it("is on from Dec 18 through Dec 26", () => {
-    expect(isWinter(12, 18)).toBe(true);
-    expect(isWinter(12, 25)).toBe(true);
-    expect(isWinter(12, 26)).toBe(true);
+describe("seasonOn", () => {
+  it("is winter from Dec 17 through Dec 30", () => {
+    expect(seasonOn(12, 17)).toBe("winter");
+    expect(seasonOn(12, 25)).toBe("winter");
+    expect(seasonOn(12, 30)).toBe("winter");
   });
 
-  it("is off outside the window, including the rest of the year", () => {
-    expect(isWinter(12, 17)).toBe(false);
-    expect(isWinter(12, 27)).toBe(false);
-    expect(isWinter(1, 1)).toBe(false);
-    expect(isWinter(7, 4)).toBe(false);
+  it("is New Year's on Dec 31 and Jan 1", () => {
+    expect(seasonOn(12, 31)).toBe("nye");
+    expect(seasonOn(1, 1)).toBe("nye");
+  });
+
+  it("is the everyday look the rest of the year", () => {
+    expect(seasonOn(12, 16)).toBeNull();
+    expect(seasonOn(1, 2)).toBeNull();
+    expect(seasonOn(7, 4)).toBeNull();
+  });
+});
+
+describe("isSeason", () => {
+  it("knows the season names", () => {
+    expect(isSeason("winter")).toBe(true);
+    expect(isSeason("nye")).toBe(true);
+    expect(isSeason("summer")).toBe(false);
+    expect(isSeason(null)).toBe(false);
   });
 });
 
@@ -42,33 +55,52 @@ const runScript = (search = "") => {
 describe("themeScript season", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("turns winter on and off by the date in the game time zone", () => {
+  /** The season the script picks at this instant. */
+  const at = (iso: string) => {
+    vi.setSystemTime(new Date(iso));
+    return runScript().season;
+  };
+
+  it("turns winter on by the date in the game time zone", () => {
     vi.useFakeTimers();
-    // 03:00 UTC on Dec 18 is still Dec 17 in New York.
-    vi.setSystemTime(new Date("2026-12-18T03:00:00Z"));
+    // 03:00 UTC on Dec 17 is still Dec 16 in New York.
+    vi.setSystemTime(new Date("2026-12-17T03:00:00Z"));
     expect(runScript()).toMatchObject({ season: undefined, icons: [] });
-    vi.setSystemTime(new Date("2026-12-18T06:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-17T06:00:00Z"));
     expect(runScript()).toEqual({
       season: "winter",
       theme: "light",
-      color: WINTER_COLORS.light,
-      icons: [WINTER_ICON],
+      color: SEASON_COLORS.winter.light,
+      icons: [SEASON_ICONS.winter],
     });
-    // Late on Dec 26 in New York (already Dec 27 in UTC): still on.
-    vi.setSystemTime(new Date("2026-12-27T04:00:00Z"));
-    expect(runScript().season).toBe("winter");
-    vi.setSystemTime(new Date("2026-12-27T06:00:00Z"));
-    expect(runScript().season).toBeUndefined();
+  });
+
+  it("hands winter over to New Year's at midnight in New York, then turns off", () => {
+    vi.useFakeTimers();
+    // Late on Dec 30 in New York (already Dec 31 in UTC): still winter.
+    expect(at("2026-12-31T04:00:00Z")).toBe("winter");
+    vi.setSystemTime(new Date("2026-12-31T06:00:00Z"));
+    expect(runScript()).toEqual({
+      season: "nye",
+      theme: "light",
+      color: SEASON_COLORS.nye.light,
+      icons: [SEASON_ICONS.nye],
+    });
+    // Late on Jan 1 in New York (already Jan 2 in UTC): still New Year's.
+    expect(at("2027-01-02T04:00:00Z")).toBe("nye");
+    expect(at("2027-01-02T06:00:00Z")).toBeUndefined();
     // Not on for the rest of the year.
-    vi.setSystemTime(new Date("2027-07-04T12:00:00Z"));
-    expect(runScript().season).toBeUndefined();
+    expect(at("2027-07-04T12:00:00Z")).toBeUndefined();
   });
 
   it("honors ?season= overrides", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2027-07-04T12:00:00Z"));
     expect(runScript("?season=winter").season).toBe("winter");
+    expect(runScript("?season=nye").season).toBe("nye");
+    expect(runScript("?season=summer").season).toBeUndefined();
     vi.setSystemTime(new Date("2026-12-25T12:00:00Z"));
     expect(runScript("?x=1&season=off").season).toBeUndefined();
+    expect(runScript("?season=nye").season).toBe("nye");
   });
 });

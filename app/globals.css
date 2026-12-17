@@ -53,7 +53,7 @@
   --font-body: var(--font-nunito), system-ui, sans-serif;
 }
 
-/* The page color sits on <html> only, so the winter snowfall (z-index -1) shows through <body>. */
+/* The page color sits on <html> only, so the seasonal background (.season-fx, z-index -1) shows through <body>. */
 html {
   background: var(--color-sky);
 }
@@ -266,12 +266,15 @@ body {
   }
 }
 
-/* ---------------------------------------------------------------- winter */
+/* --------------------------------------------------------------- seasons */
 /*
- * Seasonal look, on while <html data-season="winter"> (set by the theme script
- * in lib/client/theme.ts, Dec 18 to Dec 26). Tier colors and the orange "you"
- * sheep stay the same: they carry meaning.
+ * Seasonal looks, on while <html data-season="..."> is set by the theme script
+ * in lib/client/theme.ts (dates in lib/client/season.ts): "winter" from Dec 17
+ * to Dec 30, "nye" on Dec 31 and Jan 1. Tier colors and the orange "you" sheep
+ * stay the same: they carry meaning.
  */
+
+/* ---------------------------------------------------------------- winter */
 
 [data-season="winter"]:not([data-theme="dark"]) {
   --color-sky: #dde9f3;
@@ -297,27 +300,65 @@ body {
   --flake: #dbe6f2;
 }
 
+/* ------------------------------------------------------------ new year's */
+
+/* Twilight lavender with gold. The snow stays on the ground. */
+[data-season="nye"]:not([data-theme="dark"]) {
+  --color-sky: #eee9f7;
+  --color-panel: #ddd3f0;
+  --color-label: #6b35b8;
+  --color-sun: #f2c230;
+  --snow: #ffffff;
+  --snow-shade: #ebe6f5;
+  --snow-deep: #d6cdea;
+  --pop-1: #e0a800; /* gold */
+  --pop-2: #e0457b; /* pink */
+  --pop-3: #1f9e9e; /* teal */
+  --pop-4: #7b4bd6; /* violet */
+}
+
+/* Midnight, with brighter fireworks. */
+[data-season="nye"][data-theme="dark"] {
+  --color-sky: #0e1124;
+  --color-card: #1b1f38;
+  --color-panel: #1a1f45;
+  --color-shadow: #06070f;
+  --color-label: #ffc94d;
+  --snow: #aab3d6;
+  --snow-shade: #8f98c0;
+  --snow-deep: #343b63;
+  --pop-1: #ffd34d;
+  --pop-2: #ff6fa3;
+  --pop-3: #4fe0d0;
+  --pop-4: #b48cff;
+}
+
 /* Hills on the question screen and the ground under the crowd turn to snow. */
-[data-season="winter"] .hill-back {
+:is([data-season="winter"], [data-season="nye"]) .hill-back {
   fill: var(--snow-shade);
 }
-[data-season="winter"] .hill-front {
+:is([data-season="winter"], [data-season="nye"]) .hill-front {
   fill: var(--snow);
 }
-[data-season="winter"] .ground-top {
+:is([data-season="winter"], [data-season="nye"]) .ground-top {
   background: var(--snow);
 }
-[data-season="winter"] .ground-base {
+:is([data-season="winter"], [data-season="nye"]) .ground-base {
   background: var(--snow-deep);
 }
 
-/* Santa hats. Drawn in every sheep (components/Sheep.tsx), shown only in winter. */
-.sheep .s-hat {
+/* ------------------------------------------------------------------ hats */
+/* Drawn in every sheep (components/Sheep.tsx), each shown only in its season. */
+.sheep .s-hat,
+.sheep .s-party {
   display: none;
 }
-[data-season="winter"] .sheep .s-hat {
+[data-season="winter"] .sheep .s-hat,
+[data-season="nye"] .sheep .s-party {
   display: inline;
 }
+
+/* Santa hat. */
 .sheep .s-hat-cap {
   fill: #c8102e; /* true Santa red, so it never reads as the orange accent */
   stroke: var(--sheep-line);
@@ -330,11 +371,33 @@ body {
   stroke-width: 1.6;
 }
 
-/* Falling snow behind the page. Two tiles of flakes drift at different speeds. */
-.snowfall {
+/* Party hat: violet and gold, clear of the tier colors and the orange accent. */
+.sheep .s-party-cone {
+  fill: #6c4ad0;
+  stroke: var(--sheep-line);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.sheep .s-party-stripe {
+  fill: none;
+  stroke: #f2c230;
+  stroke-width: 1.8;
+}
+.sheep .s-party-pom {
+  fill: #f2c230;
+  stroke: var(--sheep-line);
+  stroke-width: 1.4;
+}
+
+/* ------------------------------------------------------------ background */
+/*
+ * Behind the page (app/layout.tsx): one fixed layer with two pseudo-elements
+ * for falling tiles (snow, or confetti) and three <i> for firework bursts.
+ */
+.season-fx {
   display: none;
 }
-[data-season="winter"] .snowfall {
+:is([data-season="winter"], [data-season="nye"]) .season-fx {
   display: block;
   position: fixed;
   inset: 0;
@@ -342,16 +405,27 @@ body {
   overflow: hidden;
   pointer-events: none;
 }
-.snowfall::before,
-.snowfall::after {
+.season-fx i {
+  display: none;
+}
+.season-fx::before,
+.season-fx::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--tile)) 0 0 0;
   background-size: var(--tile) var(--tile);
-  animation: snow-fall var(--fall) linear infinite;
+  animation: season-fall var(--fall) linear infinite;
   will-change: transform;
 }
-.snowfall::before {
+
+@keyframes season-fall {
+  to {
+    transform: translateY(var(--tile));
+  }
+}
+
+/* Snow: two tiles of flakes drifting at different speeds. */
+[data-season="winter"] .season-fx::before {
   --tile: 220px;
   --fall: 16s;
   background-image:
@@ -362,7 +436,7 @@ body {
     radial-gradient(circle at 196px 120px, var(--flake) 0 2px, transparent 2.6px),
     radial-gradient(circle at 128px 188px, var(--flake) 0 1.6px, transparent 2.2px);
 }
-.snowfall::after {
+[data-season="winter"] .season-fx::after {
   --tile: 340px;
   --fall: 24s;
   opacity: 0.8;
@@ -373,15 +447,96 @@ body {
     radial-gradient(circle at 300px 280px, var(--flake) 0 2.4px, transparent 3px);
 }
 
-@keyframes snow-fall {
-  to {
-    transform: translateY(var(--tile));
+/* Confetti: small colored flecks, two tiles at different speeds. */
+[data-season="nye"] .season-fx::before {
+  --tile: 240px;
+  --fall: 14s;
+  opacity: 0.85;
+  background-image:
+    radial-gradient(3.5px 1.8px at 20px 30px, var(--pop-1) 90%, transparent),
+    radial-gradient(1.8px 3.5px at 96px 76px, var(--pop-2) 90%, transparent),
+    radial-gradient(3.5px 1.8px at 176px 22px, var(--pop-3) 90%, transparent),
+    radial-gradient(2.2px 2.2px at 60px 150px, var(--pop-4) 90%, transparent),
+    radial-gradient(1.8px 3.5px at 214px 128px, var(--pop-1) 90%, transparent),
+    radial-gradient(3.5px 1.8px at 136px 204px, var(--pop-2) 90%, transparent);
+}
+[data-season="nye"] .season-fx::after {
+  --tile: 360px;
+  --fall: 22s;
+  opacity: 0.7;
+  background-image:
+    radial-gradient(4.5px 2.2px at 44px 64px, var(--pop-3) 90%, transparent),
+    radial-gradient(2.2px 4.5px at 262px 34px, var(--pop-4) 90%, transparent),
+    radial-gradient(4.5px 2.2px at 180px 222px, var(--pop-1) 90%, transparent),
+    radial-gradient(2.8px 2.8px at 316px 296px, var(--pop-2) 90%, transparent);
+}
+
+/* Fireworks: a ring of rays that grows and fades, three of them in turn. */
+[data-season="nye"] .season-fx i {
+  display: block;
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--burst) 0 5deg, transparent 5deg 30deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 52%, #000 56% 90%, transparent 94%);
+  mask: radial-gradient(closest-side, transparent 52%, #000 56% 90%, transparent 94%);
+  opacity: 0;
+  animation: season-burst 4.8s ease-out infinite;
+  animation-delay: var(--delay);
+}
+[data-season="nye"] .season-fx i:nth-child(1) {
+  --x: 14%;
+  --y: 20%;
+  --size: 160px;
+  --burst: var(--pop-1);
+  --delay: 0s;
+}
+[data-season="nye"] .season-fx i:nth-child(2) {
+  --x: 84%;
+  --y: 14%;
+  --size: 130px;
+  --burst: var(--pop-2);
+  --delay: 1.6s;
+}
+[data-season="nye"] .season-fx i:nth-child(3) {
+  --x: 76%;
+  --y: 56%;
+  --size: 180px;
+  --burst: var(--pop-3);
+  --delay: 3.2s;
+}
+
+@keyframes season-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.15) rotate(0deg);
+  }
+  8% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.85;
+    transform: scale(1) rotate(12deg);
+  }
+  65%,
+  100% {
+    opacity: 0;
+    transform: scale(1.08) rotate(14deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .snowfall::before,
-  .snowfall::after {
+  .season-fx::before,
+  .season-fx::after {
     animation: none;
+  }
+  /* Fireworks hold still, faint, instead of bursting. */
+  [data-season="nye"] .season-fx i {
+    animation: none;
+    opacity: 0.45;
   }
 }
