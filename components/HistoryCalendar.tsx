@@ -22,15 +22,20 @@ const navButton =
 
 type Cell =
   | { kind: "played"; day: HistoryDay }
-  | { kind: "missed" }
+  | { kind: "missed"; playable: boolean }
   | { kind: "today" }
   | { kind: "none" }; // before launch or still to come
 
-const cellOf = (date: GameDate, byDate: ReadonlyMap<GameDate, HistoryDay>, today: GameDate): Cell => {
+const cellOf = (
+  date: GameDate,
+  byDate: ReadonlyMap<GameDate, HistoryDay>,
+  today: GameDate,
+  playable: ReadonlySet<GameDate>,
+): Cell => {
   const day = byDate.get(date);
   if (day) return { kind: "played", day };
   if (date === today) return { kind: "today" };
-  if (date >= LAUNCH_DATE && date < today) return { kind: "missed" };
+  if (date >= LAUNCH_DATE && date < today) return { kind: "missed", playable: playable.has(date) };
   return { kind: "none" };
 };
 
@@ -44,7 +49,7 @@ function DayCell({ date, cell, isToday }: { date: GameDate; cell: Cell; isToday:
     const tier = day.tier ? tierById(day.tier) : null;
     const label = `Day ${day.puzzle}, ${formatGameDate(date)}: ${day.total} of ${day.maxTotal}, ${
       tier ? tier.name : `half grazed, ${day.answered} of 5`
-    }`;
+    }${day.late > 0 ? ", played late" : ""}`;
     return (
       <Link
         href={`/history/${date}`}
@@ -62,6 +67,20 @@ function DayCell({ date, cell, isToday }: { date: GameDate; cell: Cell; isToday:
         {tier?.id === "herd" && (
           <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-ink bg-bell" aria-hidden />
         )}
+        {day.late > 0 && <Moon />}
+      </Link>
+    );
+  }
+  if (cell.kind === "missed" && cell.playable) {
+    const label = `${formatGameDate(date)}: missed. Play it late`;
+    return (
+      <Link
+        href={`/history/${date}/play`}
+        aria-label={label}
+        title={label}
+        className={`${base} border-2 border-dashed border-ink/40 text-muted transition-transform hover:-translate-y-0.5 hover:border-ink hover:text-ink`}
+      >
+        {n}
       </Link>
     );
   }
@@ -82,17 +101,41 @@ function DayCell({ date, cell, isToday }: { date: GameDate; cell: Cell; isToday:
   return <span className={`${base} text-muted/40`}>{n}</span>;
 }
 
+/** Marks a day played late: after the pasture closed. */
+function Moon({ className = "absolute -bottom-1.5 -right-1.5" }: { className?: string }) {
+  return (
+    <span
+      className={`${className} grid h-4 w-4 place-items-center rounded-full border-2 border-ink bg-card text-[9px] leading-none text-ink`}
+      aria-hidden
+    >
+      ☾
+    </span>
+  );
+}
+
 /**
  * Past days as a month calendar, each day in its tier's color. Missed days
  * show as dashed gaps, so a streak reads as an unbroken run. Tapping a played
- * day opens it in full. The list below has the same days and details, for
- * screen readers: the calendar is a visual summary.
+ * day opens it in full; signed in, tapping a missed day plays it late (#20).
+ * The list below has the same days and details, for screen readers: the
+ * calendar is a visual summary.
  */
-export function HistoryCalendar({ days, today }: { days: readonly HistoryDay[]; today: GameDate }) {
+export function HistoryCalendar({
+  days,
+  today,
+  playable,
+  signedIn,
+}: {
+  days: readonly HistoryDay[];
+  today: GameDate;
+  playable: readonly GameDate[];
+  signedIn: boolean;
+}) {
   const last = monthOf(today);
   const first = monthOf(LAUNCH_DATE);
   const [month, setMonth] = useState(last);
   const byDate = new Map(days.map((d) => [d.date, d]));
+  const canPlay = new Set(playable);
 
   return (
     <section className="sticker px-4 py-4 md:px-5" aria-label="Calendar of past days">
@@ -130,7 +173,7 @@ export function HistoryCalendar({ days, today }: { days: readonly HistoryDay[]; 
           .flat()
           .map((date, i) =>
             date ? (
-              <DayCell key={date} date={date} cell={cellOf(date, byDate, today)} isToday={date === today} />
+              <DayCell key={date} date={date} cell={cellOf(date, byDate, today, canPlay)} isToday={date === today} />
             ) : (
               <span key={`pad-${i}`} aria-hidden />
             ),
@@ -146,8 +189,16 @@ export function HistoryCalendar({ days, today }: { days: readonly HistoryDay[]; 
           Half grazed
         </span>
         <span className="inline-flex items-center gap-1.5">
+          <Moon className="" /> Played late
+        </span>
+        <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded outline outline-2 outline-accent" aria-hidden /> Today
         </span>
+      </p>
+      <p className="mt-2 text-xs text-muted">
+        {signedIn
+          ? "Tap a missed day to play it late. Late plays are scored but never count toward your streak."
+          : "Sign in to play the days you missed."}
       </p>
     </section>
   );

@@ -24,6 +24,20 @@ export interface Guess {
   created_at: string;
 }
 
+/** A guess on a past day, played after it closed (#20). Never part of the day's crowd. */
+export interface LateGuess {
+  id: string;
+  player_id: string;
+  question_id: string;
+  game_date: GameDate;
+  value: number;
+  /** Final: scored against the day's locked median. */
+  score: number;
+  created_at: string;
+}
+
+export type NewLateGuess = Pick<LateGuess, "player_id" | "question_id" | "game_date" | "value" | "score">;
+
 export interface DailyResult {
   player_id: string;
   game_date: GameDate;
@@ -113,6 +127,13 @@ export interface Store {
   /** Totals of players who answered at least `minAnswered` questions that day. */
   dailyTotals(date: GameDate, minAnswered: number): Promise<number[]>;
   playerDailyResults(playerId: string): Promise<DailyResult[]>;
+
+  /** Insert a late guess. Returns "duplicate" if this player already played that question late. */
+  insertLateGuess(guess: NewLateGuess): Promise<LateGuess | "duplicate">;
+  /** This player's late guesses on any of these questions. */
+  playerLateGuesses(playerId: string, questionIds: readonly string[]): Promise<LateGuess[]>;
+  /** Every late guess this player has made, for the history page. */
+  allPlayerLateGuesses(playerId: string): Promise<LateGuess[]>;
 
   accountByAuthUser(authUserId: string): Promise<Account | null>;
   accountByPlayer(playerId: string): Promise<Account | null>;

@@ -9,7 +9,7 @@ import {
   scoreGuess,
   type GameDate,
 } from "@/lib/game";
-import type { Account, DailyResult, DayStats, Guess, Question, QuestionStats, Store, Suggestion } from "./types";
+import type { Account, DailyResult, DayStats, Guess, LateGuess, Question, QuestionStats, Store, Suggestion } from "./types";
 
 /**
  * In-memory store for local development without Supabase. Data lives until the
@@ -53,6 +53,7 @@ interface MemoryState {
   questionStats: Map<string, QuestionStats>;
   dayStats: Map<GameDate, DayStats>;
   dailyResults: Map<string, DailyResult>;
+  lateGuesses: LateGuess[];
   accounts: Map<string, Account>;
   /** "<smaller id>|<larger id>", like the friendships table. */
   friendships: Set<string>;
@@ -68,6 +69,7 @@ const state: MemoryState = (globalState.__medianMemory ??= {
   questionStats: new Map(),
   dayStats: new Map(),
   dailyResults: new Map(),
+  lateGuesses: [],
   accounts: new Map(),
   friendships: new Set(),
   suggestions: [],
@@ -76,6 +78,7 @@ const state: MemoryState = (globalState.__medianMemory ??= {
 state.accounts ??= new Map();
 state.friendships ??= new Set();
 state.suggestions ??= [];
+state.lateGuesses ??= [];
 
 const resultKey = (playerId: string, date: GameDate) => `${playerId}|${date}`;
 const pairKey = (a: string, b: string) => friendPair(a, b).join("|");
@@ -264,6 +267,24 @@ export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays, crowd 
 
   async playerDailyResults(playerId) {
     return [...state.dailyResults.values()].filter((r) => r.player_id === playerId);
+  },
+
+  async insertLateGuess(guess) {
+    if (state.lateGuesses.some((g) => g.player_id === guess.player_id && g.question_id === guess.question_id)) {
+      return "duplicate";
+    }
+    const row: LateGuess = { ...guess, id: crypto.randomUUID(), created_at: new Date().toISOString() };
+    state.lateGuesses.push(row);
+    return { ...row };
+  },
+
+  async playerLateGuesses(playerId, questionIds) {
+    const ids = new Set(questionIds);
+    return state.lateGuesses.filter((g) => g.player_id === playerId && ids.has(g.question_id)).map((g) => ({ ...g }));
+  },
+
+  async allPlayerLateGuesses(playerId) {
+    return state.lateGuesses.filter((g) => g.player_id === playerId).map((g) => ({ ...g }));
   },
 
   async accountByAuthUser(authUserId) {

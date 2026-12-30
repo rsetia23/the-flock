@@ -251,3 +251,59 @@ test("account changes only accept requests from the site itself", async ({ reque
   const res = await request.post("/api/account/sign-out", { headers: { Origin: "https://evil.example" } });
   expect(res.status()).toBe(403);
 });
+
+test("signed in, you can play a missed day late without touching your streak", async ({ page }) => {
+  const who = `late-${test.info().project.name}@example.com`;
+  // Day 10 back is missed and day 11 back half played (counted back from today).
+  await page.goto("/api/dev/seed-history?days=30&skip=10&half=11");
+  await expect(page.getByText("Sign in to play the days you missed.")).toBeVisible();
+  await signIn(page, who);
+
+  type History = { today: string; streak: number; played: number; playable: string[] };
+  const history = async () => (await (await page.request.get("/api/history")).json()) as History;
+  const before = await history();
+  const back = (n: number) => new Date(Date.parse(`${before.today}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  const [missed, half] = [back(10), back(11)];
+  expect(before.playable).toEqual(expect.arrayContaining([missed, half]));
+
+  const answerLate = async (nextLabel: string | RegExp) => {
+    await expect(page.getByRole("heading", { level: 2 })).toBeVisible();
+    await page.getByLabel("Your guess").fill("50");
+    await page.getByRole("button", { name: "Graze late" }).click();
+    await expect(page.getByText("Played late · not ranked")).toBeVisible();
+    await page.getByRole("button", { name: nextLabel }).click();
+  };
+
+  // A missed day: all five pastures, then the day in full.
+  await page.goto(`/history/${missed}/play`);
+  await expect(page.getByText(/Playing Day \d+ late/)).toBeVisible();
+  for (let i = 0; i < 4; i++) await answerLate("Next pasture");
+  await answerLate(/^See Day \d+$/);
+  await expect(page).toHaveURL(new RegExp(`/history/${missed}$`));
+  await expect(page.getByText(/· final · played late$/)).toBeVisible();
+  await expect(page.getByText(/^Would have been top \d+%$/)).toBeVisible();
+
+  // A half-played day: finish the three pastures left.
+  await page.goto(`/history/${half}`);
+  await page.getByRole("link", { name: "☾ Finish this day late" }).click();
+  for (let i = 0; i < 2; i++) await answerLate("Next pasture");
+  await answerLate(/^See Day \d+$/);
+  await expect(page.getByText(/· final · 3 played late$/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "☾ Finish this day late" })).toHaveCount(0);
+
+  const after = await history();
+  expect(after.streak).toBe(before.streak);
+  expect(after.played).toBe(before.played);
+  expect(after.playable).not.toContain(missed);
+  expect(after.playable).not.toContain(half);
+});
+
+test("playing a past day late needs an account", async ({ page }) => {
+  await page.goto("/api/dev/seed-history?days=30&skip=10");
+  const { today } = (await (await page.request.get("/api/history")).json()) as { today: string };
+  const missed = new Date(Date.parse(`${today}T12:00:00Z`) - 10 * 86_400_000).toISOString().slice(0, 10);
+  await page.goto(`/history/${missed}/play`);
+  await expect(page.getByText("Sign in to play past days.")).toBeVisible();
+  expect((await page.request.get(`/api/late/${missed}`)).status()).toBe(401);
+  expect((await page.request.post("/api/late/guess", { data: { questionId: "x", value: 5 } })).status()).toBe(401);
+});

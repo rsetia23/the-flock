@@ -37,6 +37,7 @@ function DayRow({ day }: { day: HistoryDay }) {
           </p>
           <p className="truncate text-xs text-muted">
             {tier ? tier.name : `Half grazed: ${day.answered} of 5 pastures`}
+            {day.late > 0 && (day.late === day.answered ? " · ☾ played late" : ` · ☾ ${day.late} late`)}
             {day.topPercent !== null && ` · top ${day.topPercent}%`}
           </p>
         </div>
@@ -113,6 +114,11 @@ export function History() {
           <Link href="/" className="btn btn-primary h-12 px-6 text-lg">
             Play today
           </Link>
+          {view.history.playable.length > 0 && (
+            <Link href={`/history/${view.history.playable[0]}/play`} className="btn bg-card h-12 px-6 text-lg">
+              ☾ Play a day you missed
+            </Link>
+          )}
         </div>
       )}
 
@@ -141,11 +147,12 @@ function Ready({ history }: { history: HistoryResponse }) {
             />
           </div>
           <p className="text-xs text-muted">
-            Final scores only: a day joins your history once the pasture closes at midnight New York time.
+            Final scores only: a day joins your history once the pasture closes at midnight New York time. Days played
+            late don&apos;t count toward your streak or these stats.
           </p>
         </section>
 
-        <HistoryCalendar days={history.days} today={history.today} />
+        <HistoryCalendar days={history.days} today={history.today} playable={history.playable} signedIn={history.signedIn} />
       </div>
 
       <ol className="sticker divide-y-2 divide-ink/10 px-3 py-1 md:px-4 md:py-2" aria-label="Past days, newest first">

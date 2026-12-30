@@ -107,7 +107,8 @@ export function HowToPlay({ autoOpen = true }: { autoOpen?: boolean }) {
 
           <p className="text-[15px] leading-snug text-muted">
             The flock keeps moving as more people play, so scores settle at midnight Eastern, when a new day opens. Play
-            every day to grow your 🧶 streak.
+            every day to grow your 🧶 streak. Missed a day? Sign in to play it late from your past days: it&apos;s scored,
+            but it won&apos;t count toward your streak.
           </p>
 
           <p className="text-[15px] leading-snug text-muted">

@@ -10,6 +10,8 @@ interface Props {
   submitting: boolean;
   error: string | null;
   onSubmit: (value: number) => void;
+  /** A closed day played late (#20): the flock has already finished grazing. */
+  late?: boolean;
 }
 
 const parseDigits = (text: string): number | null => {
@@ -36,7 +38,7 @@ function Hill({ value }: { value: number | null }) {
   );
 }
 
-export function QuestionScreen({ question, submitting, error, onSubmit }: Props) {
+export function QuestionScreen({ question, submitting, error, onSubmit, late = false }: Props) {
   const inputId = useId();
   const [value, setValue] = useState<number | null>(null);
 
@@ -55,10 +57,10 @@ export function QuestionScreen({ question, submitting, error, onSubmit }: Props)
     <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
       {/* Everything needed to play sits in one card, so the button stays on screen on small phones. */}
       <form onSubmit={submit} className="sticker flex flex-col px-5 py-4 md:px-7 md:py-6">
-        <p className="font-display text-sm font-semibold text-label">What will the flock say?</p>
+        <p className="font-display text-sm font-semibold text-label">{late ? "What did the flock say?" : "What will the flock say?"}</p>
         <h2 className="mt-1 font-display text-[22px] font-semibold leading-snug md:text-[28px]">{question.prompt}</h2>
         <p className="mt-2 text-sm text-muted">
-          Don&apos;t guess the answer. Guess what <em>everyone else</em> guesses.
+          Don&apos;t guess the answer. Guess what <em>everyone else</em> {late ? "guessed" : "guesses"}.
         </p>
 
         <div className="mt-4 border-t-2 border-ink/10 pt-3">
@@ -87,11 +89,13 @@ export function QuestionScreen({ question, submitting, error, onSubmit }: Props)
         </div>
 
         <button type="submit" disabled={!inRange || submitting} className="btn btn-primary mt-2 h-14 text-xl">
-          {submitting ? "Joining…" : "Join the flock"}
+          {submitting ? "Joining…" : late ? "Graze late" : "Join the flock"}
         </button>
 
         <p className="mt-3 text-center text-sm text-muted">
-          {question.guessCount === 0
+          {late
+            ? `${formatNumber(question.guessCount)} sheep grazed here that day`
+            : question.guessCount === 0
             ? "No sheep have grazed here yet today. Be the first!"
             : `${formatNumber(question.guessCount)} ${question.guessCount === 1 ? "sheep has" : "sheep have"} grazed here today`}
         </p>

@@ -11,6 +11,8 @@ interface Props {
   reveal: RevealResponse;
   last: boolean;
   onNext: () => void;
+  /** The button after the last question. */
+  doneLabel?: string;
 }
 
 function Stat({ label, value, unit, icon, note }: { label: string; value: number; unit: string; icon: ReactNode; note?: string }) {
@@ -32,7 +34,7 @@ function Stat({ label, value, unit, icon, note }: { label: string; value: number
   );
 }
 
-export function RevealScreen({ reveal, last, onNext }: Props) {
+export function RevealScreen({ reveal, last, onNext, doneLabel = "See today's results" }: Props) {
   const tier = tierById(reveal.tier);
   const guesses = `${formatNumber(reveal.guessCount)} ${reveal.guessCount === 1 ? "guess" : "guesses"}`;
   const perfect = reveal.score === 100;
@@ -48,9 +50,14 @@ export function RevealScreen({ reveal, last, onNext }: Props) {
           </p>
           <TierBadge tier={tier} />
         </div>
+        {reveal.late && (
+          <p className="mt-2 inline-block rounded-full border-2 border-ink bg-card px-2.5 py-0.5 font-display text-xs font-semibold text-muted">
+            ☾ Played late · not ranked
+          </p>
+        )}
         <p className="mt-3 font-semibold">
           {reveal.voided
-            ? "This question was voided. It won't count toward today's total."
+            ? `This question was voided. It won't count toward ${reveal.late ? "that day's" : "today's"} total.`
             : reveal.percentile !== null
               ? `Closer than ${reveal.percentile}% of sheep`
               : `Early sheep! Only ${guesses} so far. Percentiles appear at ${EARLY_SHEEP_THRESHOLD}.`}
@@ -83,7 +90,7 @@ export function RevealScreen({ reveal, last, onNext }: Props) {
       </div>
 
       <button type="button" onClick={onNext} className="btn btn-primary h-14 text-xl md:col-start-1 md:row-start-3" autoFocus>
-        {last ? "See today's results" : "Next pasture"}
+        {last ? doneLabel : "Next pasture"}
       </button>
     </div>
   );

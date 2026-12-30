@@ -17,6 +17,8 @@ export async function GET() {
       best: null,
       streak: 0,
       longestStreak: 0,
+      signedIn: false,
+      playable: [],
     };
     return json(empty);
   }

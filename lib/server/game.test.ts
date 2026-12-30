@@ -1,6 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { HILL_BUCKETS, addDays, scoreGuess, startOfGameDate } from "@/lib/game";
-import { describeFinalize, finalizePastDays, getHistory, getPastDay, getResults, getReveal, getStreak, getToday, submitGuess } from "./game";
+import {
+  describeFinalize,
+  finalizePastDays,
+  getHistory,
+  getLateDay,
+  getPastDay,
+  getResults,
+  getReveal,
+  getStreak,
+  getToday,
+  submitGuess,
+  submitLateGuess,
+} from "./game";
 import { createMemoryStore } from "./store/memory";
 
 // The memory store seeds each date with a fake crowd of 120 sheep.
@@ -358,7 +370,7 @@ describe("history", () => {
     expect(history.days.map((d) => d.date)).toEqual(["2028-01-03", "2028-01-02", "2028-01-01"]);
     const results = await store.playerDailyResults("p-hist");
     for (const day of history.days) {
-      expect(Object.keys(day).sort()).toEqual(["answered", "complete", "date", "maxTotal", "puzzle", "tier", "topPercent", "total"]);
+      expect(Object.keys(day).sort()).toEqual(["answered", "complete", "date", "late", "maxTotal", "puzzle", "tier", "topPercent", "total", "wouldHavePlaced"]);
       expect(day.total).toBe(results.find((r) => r.game_date === day.date)?.total);
       expect(day.maxTotal).toBe(500);
       expect(day.complete).toBe(true);
@@ -405,6 +417,8 @@ describe("history", () => {
       best: null,
       streak: 0,
       longestStreak: 0,
+      signedIn: false,
+      playable: [],
     });
   });
 });
@@ -467,5 +481,194 @@ describe("a past day in full", () => {
       expect(body).not.toContain(today.questions[i].prompt);
       expect(body).not.toContain(today.questions[i].id);
     }
+  });
+});
+
+describe("playing past days late", () => {
+  // Shared store: these dates (2029) are used by no other test.
+  const finalize = (date: string) => finalizePastDays(store, at(addDays(date, 1), 0.1));
+  let accounts = 0;
+  const signedIn = async (player: string) => {
+    await store.createAccount({ auth_user_id: `auth-late-${(accounts += 1)}`, player_id: player });
+    return player;
+  };
+  /** A closed day with its fake crowd, plus `player`'s on-time guesses on these positions. */
+  const closedDay = async (date: string, player?: string, positions: number[] = []) => {
+    const today = await getToday(store, player ?? "p-late-nobody", at(date, 9), "https://x");
+    for (const p of positions) await submitGuess(store, player ?? "", today.questions[p - 1].id, 500, at(date, 9));
+    await finalize(date);
+    return today.questions;
+  };
+  const playAllLate = async (player: string, date: string, now: Date, value = 700) => {
+    const day = await getLateDay(store, player, date, now);
+    if (!day.ok) throw new Error(day.error.error);
+    const reveals = [];
+    for (const q of day.data.questions.filter((x) => !x.answered)) {
+      const res = await submitLateGuess(store, player, q.id, value, now);
+      if (!res.ok) throw new Error(res.error.error);
+      reveals.push(res.data);
+    }
+    return reveals;
+  };
+
+  it("is for signed-in players only", async () => {
+    const questions = await closedDay("2029-01-01");
+    const now = at("2029-01-05", 9);
+    const day = await getLateDay(store, "p-late-anon", "2029-01-01", now);
+    expect(!day.ok && [day.status, day.error.code]).toEqual([401, "signed_out"]);
+    const guess = await submitLateGuess(store, "p-late-anon", questions[0].id, 500, now);
+    expect(!guess.ok && [guess.status, guess.error.code]).toEqual([401, "signed_out"]);
+  });
+
+  it("scores against the day's final median, and never sends a question's answer before the guess", async () => {
+    const player = await signedIn("p-late-score");
+    await closedDay("2029-01-10");
+    const now = at("2029-01-20", 9);
+    const day = await getLateDay(store, player, "2029-01-10", now);
+    expect(day.ok).toBe(true);
+    if (!day.ok) return;
+    expect(day.data.puzzle).toBeGreaterThan(0);
+    expect(day.data.questions).toHaveLength(5);
+    for (const q of day.data.questions) {
+      expect(Object.keys(q).sort()).toEqual(["answered", "guessCount", "id", "max", "min", "position", "prompt", "unit"]);
+      const row = await store.question(q.id);
+      expect(JSON.stringify(q)).not.toContain(String(row?.actual_answer));
+    }
+
+    const q = day.data.questions[0];
+    const before = await store.questionStats(q.id);
+    const res = await submitLateGuess(store, player, q.id, 1234, now);
+    expect(res.ok).toBe(true);
+    if (!res.ok || !before) return;
+    expect(res.data).toMatchObject({ late: true, provisional: false, guess: 1234, median: before.median });
+    expect(res.data.score).toBe(scoreGuess(1234, before.median));
+    expect(res.data.actual).toBe((await store.question(q.id))?.actual_answer);
+  });
+
+  it("never changes the day's crowd, scores, ranks or anyone's streak", async () => {
+    const player = await signedIn("p-late-still");
+    const date = "2029-02-01";
+    for (const d of ["2029-01-30", "2029-01-31"]) {
+      await playDay(player, d);
+      await finalize(d);
+    }
+    const questions = await closedDay(date);
+    await playDay(player, "2029-02-02");
+    await finalize("2029-02-02");
+    const now = at("2029-02-03", 9);
+    const ids = questions.map((q) => q.id);
+    const snapshot = async () => ({
+      stats: await Promise.all(ids.map((id) => store.questionStats(id))),
+      values: await Promise.all(ids.map((id) => store.guessValues(id))),
+      day: await store.dayStats(date),
+      results: await store.dailyTotals(date, 0),
+      streak: await getStreak(store, player, now),
+    });
+    const before = await snapshot();
+    expect(before.streak).toBe(1); // 2029-02-01 was missed
+
+    await playAllLate(player, date, now);
+    expect(await snapshot()).toEqual(before);
+    const history = await getHistory(store, player, now);
+    expect(history).toMatchObject({ streak: 1, longestStreak: 2, played: 3 });
+    expect(await getStreak(store, player, now)).toBe(1);
+  });
+
+  it("shows a late day in the history, labelled, with where it would have placed and no rank", async () => {
+    const player = await signedIn("p-late-hist");
+    await closedDay("2029-03-01");
+    const now = at("2029-03-05", 9);
+    const before = await getHistory(store, player, now);
+    expect(before.signedIn).toBe(true);
+    expect(before.playable).toContain("2029-03-01");
+    expect(before.days.some((d) => d.date === "2029-03-01")).toBe(false);
+
+    const reveals = await playAllLate(player, "2029-03-01", now);
+    const after = await getHistory(store, player, now);
+    expect(after.playable).not.toContain("2029-03-01");
+    const day = after.days.find((d) => d.date === "2029-03-01");
+    expect(day).toMatchObject({ answered: 5, late: 5, complete: false, topPercent: null });
+    expect(day?.total).toBe(reveals.reduce((sum, r) => sum + r.score, 0));
+    expect(day?.tier).not.toBeNull();
+    expect(day?.wouldHavePlaced).toBeGreaterThanOrEqual(1);
+    // Days played, average and best are on-time only.
+    expect(after).toMatchObject({ played: 0, average: null, best: null, streak: 0 });
+
+    const past = await getPastDay(store, player, "2029-03-01", now);
+    expect(past.ok && past.data.questions.every((q) => q.late)).toBe(true);
+    expect(past.ok && past.data.playLate).toBe("no");
+  });
+
+  it("finishes a partly played day late, keeping the on-time guesses", async () => {
+    const player = await signedIn("p-late-half");
+    await closedDay("2029-04-01", player, [1, 2]);
+    const now = at("2029-04-03", 9);
+    const half = await getPastDay(store, player, "2029-04-01", now);
+    expect(half.ok && half.data.playLate).toBe("yes");
+    const day = await getLateDay(store, player, "2029-04-01", now);
+    expect(day.ok && day.data.questions.map((q) => q.answered)).toEqual([true, true, false, false, false]);
+
+    const reveals = await playAllLate(player, "2029-04-01", now);
+    expect(reveals.map((r) => r.position)).toEqual([3, 4, 5]);
+    const past = await getPastDay(store, player, "2029-04-01", now);
+    expect(past.ok).toBe(true);
+    if (!past.ok) return;
+    expect(past.data.questions.map((q) => q.late)).toEqual([false, false, true, true, true]);
+    expect(past.data.day).toMatchObject({ answered: 5, late: 3, complete: false, topPercent: null });
+    expect(past.data.day.total).toBe(past.data.questions.reduce((sum, q) => sum + q.score, 0));
+    expect(past.data.playLate).toBe("no");
+  });
+
+  it("offers a signed-out player a sign-in to finish a partly played day", async () => {
+    await closedDay("2029-04-10", "p-late-half-anon", [1]);
+    const past = await getPastDay(store, "p-late-half-anon", "2029-04-10", at("2029-04-12", 9));
+    expect(past.ok && past.data.playLate).toBe("sign_in");
+  });
+
+  it("refuses today, the future, an unlocked day, before launch and junk with the same 404", async () => {
+    const player = await signedIn("p-late-404");
+    await closedDay("2029-05-01");
+    await getToday(store, "p-late-404-other", at("2029-05-02", 9), "https://x"); // not finalized yet
+    const today = await getToday(store, player, at("2029-05-03", 9), "https://x");
+    const tomorrow = await getToday(store, "p-late-404-other", at("2029-05-04", 9), "https://x");
+    const now = at("2029-05-03", 9);
+    for (const date of ["2029-05-03", "2029-05-04", "2029-05-02", "2026-12-01", "2029-5-1", "../x", "", 42]) {
+      const res = await getLateDay(store, player, date, now);
+      expect(!res.ok && [res.status, res.error.code]).toEqual([404, "not_found"]);
+    }
+    for (const id of [today.questions[0].id, tomorrow.questions[0].id, "nope", "", 7]) {
+      const res = await submitLateGuess(store, player, id, 500, now);
+      expect(!res.ok && [res.status, res.error.code]).toEqual([404, "not_found"]);
+    }
+    expect((await getLateDay(store, player, "2029-05-01", now)).ok).toBe(true);
+  });
+
+  it("refuses a question answered on time, a second late guess and a bad number", async () => {
+    const player = await signedIn("p-late-twice");
+    const questions = await closedDay("2029-06-01", player, [1]);
+    const now = at("2029-06-02", 9);
+    const onTime = await submitLateGuess(store, player, questions[0].id, 500, now);
+    expect(!onTime.ok && [onTime.status, onTime.error.code]).toEqual([409, "duplicate"]);
+    const bad = await submitLateGuess(store, player, questions[1].id, -3, now);
+    expect(!bad.ok && [bad.status, bad.error.code]).toEqual([400, "invalid"]);
+    expect((await submitLateGuess(store, player, questions[1].id, 500, now)).ok).toBe(true);
+    const again = await submitLateGuess(store, player, questions[1].id, 900, now);
+    expect(!again.ok && [again.status, again.error.code]).toEqual([409, "duplicate"]);
+  });
+
+  it("lets an on-time guess win if a sign-in brings one in for a question played late", async () => {
+    const player = await signedIn("p-late-clash");
+    const questions = await closedDay("2029-07-01", "p-late-clash-device", [1, 2, 3, 4, 5]);
+    const now = at("2029-07-02", 9);
+    await playAllLate(player, "2029-07-01", now);
+    // Signing in on the device that played it on time folds that day in.
+    await store.mergePlayerDays("p-late-clash-device", player, { move: ["2029-07-01"], swap: [] });
+    const history = await getHistory(store, player, now);
+    const day = history.days.find((d) => d.date === "2029-07-01");
+    expect(day).toMatchObject({ answered: 5, late: 0, complete: true, wouldHavePlaced: null });
+    expect(day?.topPercent).toBeGreaterThanOrEqual(1);
+    const past = await getPastDay(store, player, "2029-07-01", now);
+    expect(past.ok && past.data.questions.every((q) => !q.late && q.guess === 500)).toBe(true);
+    expect(questions).toHaveLength(5);
   });
 });
