@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { friendPair } from "@/lib/game";
 import type {
   Account,
   DailyResult,
@@ -35,6 +36,7 @@ type Database = {
       day_cache: Table<DayStats, DayStats>;
       accounts: Table<Account, Pick<Account, "auth_user_id" | "player_id"> & Partial<Account>>;
       suggestions: Table<Suggestion, Pick<Suggestion, "player_id" | "text"> & Partial<Suggestion>>;
+      friendships: Table<Friendship, Pick<Friendship, "account_a" | "account_b"> & Partial<Friendship>>;
     };
     Views: Record<never, never>;
     Functions: {
@@ -49,6 +51,12 @@ type Database = {
 };
 
 type Client = SupabaseClient<Database>;
+
+interface Friendship {
+  account_a: string;
+  account_b: string;
+  created_at: string;
+}
 
 /** PostgREST caps responses at 1000 rows by default. */
 const PAGE = 1000;
@@ -289,6 +297,73 @@ export const createSupabaseStore = (url: string, serviceRoleKey: string): Store 
     async deleteAccount(id) {
       const { error } = await db.from("accounts").delete().eq("id", id);
       if (error) fail("deleteAccount", error);
+    },
+
+    async accountsByIds(ids) {
+      const rows: Account[] = [];
+      for (const batch of chunks([...new Set(ids)], DATE_BATCH)) {
+        const { data, error } = await db.from("accounts").select("*").in("id", batch);
+        if (error) fail("accountsByIds", error);
+        rows.push(...(data ?? []));
+      }
+      return rows;
+    },
+
+    async accountByInviteCode(code) {
+      const { data, error } = await db.from("accounts").select("*").eq("invite_code", code).maybeSingle();
+      if (error) fail("accountByInviteCode", error);
+      return data;
+    },
+
+    async setDisplayName(accountId, name) {
+      const { error } = await db.from("accounts").update({ display_name: name }).eq("id", accountId);
+      if (error) fail("setDisplayName", error);
+    },
+
+    async setInviteCode(accountId, code, previous) {
+      const update = db.from("accounts").update({ invite_code: code }).eq("id", accountId);
+      const { data, error } = await (previous === null ? update.is("invite_code", null) : update.eq("invite_code", previous)).select("id");
+      if (error?.code === UNIQUE_VIOLATION) return false;
+      if (error) fail("setInviteCode", error);
+      return (data ?? []).length > 0;
+    },
+
+    async friendIds(accountId) {
+      // Ids come from our own database, so they're safe inside the filter string.
+      const { data, error } = await db
+        .from("friendships")
+        .select("account_a, account_b")
+        .or(`account_a.eq.${accountId},account_b.eq.${accountId}`)
+        .limit(PAGE);
+      if (error) fail("friendIds", error);
+      return (data ?? []).map((r) => (r.account_a === accountId ? r.account_b : r.account_a));
+    },
+
+    async addFriendship(a, b) {
+      const [account_a, account_b] = friendPair(a, b);
+      const { error } = await db
+        .from("friendships")
+        .upsert({ account_a, account_b }, { onConflict: "account_a,account_b", ignoreDuplicates: true });
+      if (error) fail("addFriendship", error);
+    },
+
+    async removeFriendship(a, b) {
+      const [account_a, account_b] = friendPair(a, b);
+      const { error } = await db.from("friendships").delete().eq("account_a", account_a).eq("account_b", account_b);
+      if (error) fail("removeFriendship", error);
+    },
+
+    async guessesForPlayers(playerIds, questionIds) {
+      if (playerIds.length === 0 || questionIds.length === 0) return [];
+      return fetchAll("guessesForPlayers", (from, to) =>
+        db
+          .from("guesses")
+          .select("*")
+          .in("player_id", [...playerIds])
+          .in("question_id", [...questionIds])
+          .order("id")
+          .range(from, to),
+      );
     },
 
     async insertSuggestion(suggestion) {

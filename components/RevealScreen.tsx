@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { RevealResponse } from "@/lib/api-types";
 import { EARLY_SHEEP_THRESHOLD, formatNumber, tierById } from "@/lib/game";
 import { Flag } from "./Chrome";
+import { FriendGuesses } from "./FriendGuesses";
 import { Meadow } from "./Meadow";
 import { Sheep } from "./Sheep";
 import { TierBadge } from "./TierBadge";
@@ -62,15 +63,18 @@ export function RevealScreen({ reveal, last, onNext }: Props) {
         )}
       </section>
 
-      <Meadow
-        histogram={reveal.histogram}
-        median={reveal.median}
-        guess={reveal.guess}
-        actual={reveal.actual}
-        unit={reveal.unit}
-        perfect={perfect}
-        className="md:col-start-2 md:row-span-3 md:row-start-1"
-      />
+      <div className="flex flex-col gap-3 md:col-start-2 md:row-span-3 md:row-start-1">
+        <Meadow
+          histogram={reveal.histogram}
+          median={reveal.median}
+          guess={reveal.guess}
+          actual={reveal.actual}
+          unit={reveal.unit}
+          perfect={perfect}
+          friends={reveal.friends}
+        />
+        <FriendGuesses friends={reveal.friends} unit={reveal.unit} />
+      </div>
 
       <div className="mb-2 grid grid-cols-3 gap-2.5 md:col-start-1 md:row-start-2">
         <Stat label="You" value={reveal.guess} unit={reveal.unit} icon={<Sheep size={30} color="#FF8A3D" />} />

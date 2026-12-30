@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { PastDayResponse, RevealResponse } from "@/lib/api-types";
 import { formatGameDate, formatNumber, tierById } from "@/lib/game";
 import { Flag, Header, Screen } from "./Chrome";
+import { FriendGuesses } from "./FriendGuesses";
 import { Meadow } from "./Meadow";
 import { Sheep } from "./Sheep";
 import { TierBadge } from "./TierBadge";
@@ -74,9 +75,11 @@ function PastQuestion({ reveal }: { reveal: RevealResponse }) {
           actual={reveal.actual}
           unit={reveal.unit}
           perfect={reveal.score === 100}
+          friends={reveal.friends}
           className="md:col-span-2"
         />
       )}
+      <FriendGuesses friends={reveal.friends} unit={reveal.unit} className="md:col-span-2" />
     </li>
   );
 }

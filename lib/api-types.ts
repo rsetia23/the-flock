@@ -69,6 +69,16 @@ export interface RevealResponse {
   /** True until the end-of-day cron locks the score. */
   provisional: boolean;
   voided: boolean;
+  /** Friends who answered this question too. Empty when signed out or friendless. */
+  friends: FriendGuess[];
+}
+
+/** A friend's guess on a question you've answered: never sent for one you haven't. */
+export interface FriendGuess {
+  name: string;
+  guess: number;
+  /** Live until the end-of-day job locks it, like yours. */
+  score: number;
 }
 
 export interface ResultsQuestion {
@@ -99,6 +109,26 @@ export interface ResultsResponse {
   early: boolean;
   shareText: string;
   nextPuzzleAt: string;
+  /** Today's friends leaderboard. Null when signed out. */
+  friends: FriendsBoard | null;
+}
+
+export interface FriendsBoard {
+  /** You and every friend who has answered at least one question today. */
+  rows: FriendsBoardRow[];
+  /** How many friends you have, playing today or not. */
+  friendCount: number;
+}
+
+export interface FriendsBoardRow {
+  /** "You" for your own row. */
+  name: string;
+  you: boolean;
+  total: number;
+  answered: number;
+  finished: boolean;
+  /** 1 = best among friends who finished; ties share. Null while still grazing. */
+  rank: number | null;
 }
 
 export interface ScoreHill {
@@ -156,11 +186,52 @@ export interface AccountResponse {
   email: string | null;
 }
 
+/** The friends page. */
+export interface FriendsResponse {
+  signedIn: boolean;
+  /** Your name as friends see it. Null until you pick one. */
+  name: string | null;
+  /** Your invite link. Null until you've picked a name. */
+  inviteUrl: string | null;
+  friends: Friend[];
+  /** Most friends an account can have. */
+  max: number;
+}
+
+export interface Friend {
+  /** Opaque id, for removing them. */
+  id: string;
+  name: string;
+}
+
+/**
+ * What an invite link leads to. The inviter's name is only sent to someone
+ * signed in, so a link passed around doesn't show it to everyone.
+ */
+export interface FriendInviteResponse {
+  status:
+    | "signed_out"
+    /** Signed in and free to add them. */
+    | "can_join"
+    /** Your own link. */
+    | "self"
+    /** Already friends (or just became friends). */
+    | "friends"
+    /** You have the most friends allowed. */
+    | "full"
+    /** They have the most friends allowed. */
+    | "their_full";
+  /** The inviter's name. Null when signed out. */
+  inviter: string | null;
+  /** Signed in but haven't picked a name yet: the page asks for one. */
+  needsName: boolean;
+}
+
 export interface SuggestionResponse {
   saved: true;
 }
 
 export interface ApiError {
   error: string;
-  code?: "not_found" | "closed" | "invalid" | "duplicate" | "rate_limited" | "unfinished" | "no_puzzle";
+  code?: "not_found" | "closed" | "invalid" | "duplicate" | "rate_limited" | "unfinished" | "no_puzzle" | "signed_out" | "full";
 }
