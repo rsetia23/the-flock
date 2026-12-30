@@ -69,6 +69,8 @@ export interface RevealResponse {
   /** True until the end-of-day cron locks the score. */
   provisional: boolean;
   voided: boolean;
+  /** Played after the day closed (#20): scored against the final median, never part of the crowd. */
+  late: boolean;
   /** Friends who answered this question too. Empty when signed out or friendless. */
   friends: FriendGuess[];
 }
@@ -142,29 +144,42 @@ export interface ScoreHill {
 export interface HistoryDay {
   date: string;
   puzzle: number;
+  /** On-time and late scores together. */
   total: number;
   maxTotal: number;
-  /** Questions answered that day. */
+  /** Questions answered that day, on time or late. */
   answered: number;
-  /** Answered every question. Partly played days have no tier or rank and don't count toward the streak. */
+  /** How many of those were answered late (#20). Late plays never count toward streaks, stats or ranks. */
+  late: number;
+  /**
+   * Answered every question on time. Only these days count toward the streak
+   * and the stats, and only these have a rank.
+   */
   complete: boolean;
+  /** Set once every question is answered, on time or late. */
   tier: TierId | null;
-  /** Final "Top X%". Null for a partly played day or when too few sheep finished. */
+  /** Final "Top X%". Null unless complete on time, or when too few sheep finished. */
   topPercent: number | null;
+  /** For a day finished partly or fully late: where it would have placed. Null otherwise. */
+  wouldHavePlaced: number | null;
 }
 
 export interface HistoryResponse {
   /** Today's game date (New York), so the calendar doesn't depend on the device's clock or zone. */
   today: string;
-  /** Past days the end-of-day job has locked, newest first. Today is never here. */
+  /** Past days the end-of-day job has locked and days played late, newest first. Today is never here. */
   days: HistoryDay[];
-  /** Completed days. */
+  /** Days completed on time. */
   played: number;
-  /** Mean total over completed days. Null before the first one. */
+  /** Mean total over days completed on time. Null before the first one. */
   average: number | null;
   best: { date: string; puzzle: number; total: number } | null;
   streak: number;
   longestStreak: number;
+  /** Playing missed days is for signed-in players. */
+  signedIn: boolean;
+  /** Closed days this player can still play late: missed, or left unfinished. Empty when signed out. */
+  playable: string[];
 }
 
 /** One locked past day in full: only the questions this player answered. */
@@ -177,6 +192,16 @@ export interface PastDayResponse {
   /** Neighbouring days in this player's history, for stepping through it. */
   previous: string | null;
   next: string | null;
+  /** Unanswered questions can be played late: "sign_in" when signed out, "no" when none are left. */
+  playLate: "yes" | "sign_in" | "no";
+}
+
+/** A closed day to play late (#20): the questions, as for today. No answers, no crowd data. */
+export interface LateDayResponse {
+  puzzle: number;
+  date: string;
+  /** guessCount is the day's final count of sheep. */
+  questions: TodayQuestion[];
 }
 
 /** Whether this browser is signed in (its player has an account). */

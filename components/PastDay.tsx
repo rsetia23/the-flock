@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { PastDayResponse, RevealResponse } from "@/lib/api-types";
 import { formatGameDate, formatNumber, tierById } from "@/lib/game";
+import { GoogleSignIn } from "./AccountCard";
 import { Flag, Header, Screen } from "./Chrome";
 import { FriendGuesses } from "./FriendGuesses";
 import { Meadow } from "./Meadow";
@@ -49,6 +50,7 @@ function PastQuestion({ reveal }: { reveal: RevealResponse }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {reveal.voided ? <span className={chip}>Voided</span> : <TierBadge tier={tier} />}
+          {reveal.late && <span className={chip}>☾ Played late</span>}
           {!reveal.voided && reveal.percentile !== null && (
             <span className="text-sm text-muted">Closer than {reveal.percentile}% of sheep</span>
           )}
@@ -97,6 +99,7 @@ function Ready({ data }: { data: PastDayResponse }) {
       <section className="sticker px-5 py-4 md:px-6 md:py-5">
         <p className="font-display text-sm font-semibold text-label">
           Day {day.puzzle} · {formatGameDate(day.date)} · final
+          {day.late > 0 && (day.late === day.answered ? " · played late" : ` · ${day.late} played late`)}
         </p>
         <p className="mt-1 font-display leading-none">
           <span className="text-[60px] font-bold tabular-nums">{day.total}</span>
@@ -105,8 +108,24 @@ function Ready({ data }: { data: PastDayResponse }) {
         <div className="mt-3 flex flex-wrap gap-2">
           {tier ? <TierBadge tier={tier} /> : <span className={chip}>Half grazed: {day.answered} of 5</span>}
           {day.topPercent !== null && <span className={chip}>Top {day.topPercent}% that day</span>}
+          {day.wouldHavePlaced !== null && <span className={chip}>Would have been top {day.wouldHavePlaced}%</span>}
         </div>
+        {day.late > 0 && (
+          <p className="mt-3 text-xs text-muted">Late plays are scored against that day&apos;s final flock, but don&apos;t count toward your streak, stats or rank.</p>
+        )}
       </section>
+
+      {data.playLate === "yes" && (
+        <Link href={`/history/${day.date}/play`} className="btn btn-primary h-12 px-6 text-lg md:self-start">
+          ☾ Finish this day late
+        </Link>
+      )}
+      {data.playLate === "sign_in" && (
+        <section className="sticker flex flex-col gap-3 px-5 py-4">
+          <p className="font-semibold">Sign in to graze the pastures you missed. Late plays never change your streak.</p>
+          <GoogleSignIn next={`/history/${day.date}/play`} />
+        </section>
+      )}
 
       <ol className="flex flex-col gap-3 md:gap-4" aria-label="That day's pastures">
         {questions.map(({ position, reveal }) =>
@@ -178,6 +197,9 @@ export function PastDay() {
           <Sheep size={64} flip />
           <p className="font-display text-xl font-semibold">That day isn&apos;t in your history.</p>
           <p className="text-muted">A day shows up here once you&apos;ve played it and the pasture has closed at midnight.</p>
+          <Link href={`/history/${encodeURIComponent(date)}/play`} className="btn bg-card h-12 px-6 text-lg">
+            ☾ Missed it? Play it late
+          </Link>
         </div>
       )}
 

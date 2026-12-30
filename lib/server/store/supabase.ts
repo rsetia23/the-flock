@@ -6,7 +6,9 @@ import type {
   DailyResult,
   DayStats,
   Guess,
+  LateGuess,
   NewGuess,
+  NewLateGuess,
   Question,
   QuestionStats,
   Store,
@@ -32,6 +34,7 @@ type Database = {
         NewGuess & Partial<Pick<Guess, "id" | "provisional_score" | "final_score" | "created_at">>
       >;
       daily_results: Table<DailyResult, DailyResult>;
+      late_guesses: Table<LateGuess, NewLateGuess & Partial<Pick<LateGuess, "id" | "created_at">>>;
       median_cache: Table<QuestionStats, QuestionStats>;
       day_cache: Table<DayStats, DayStats>;
       accounts: Table<Account, Pick<Account, "auth_user_id" | "player_id"> & Partial<Account>>;
@@ -273,6 +276,33 @@ export const createSupabaseStore = (url: string, serviceRoleKey: string): Store 
           .range(from, to),
       );
       return rows.map((r) => r.total);
+    },
+
+    async insertLateGuess(guess) {
+      const { data, error } = await db.from("late_guesses").insert(guess).select("*").single();
+      if (error) {
+        if (error.code === UNIQUE_VIOLATION) return "duplicate";
+        fail("insertLateGuess", error);
+      }
+      if (!data) throw new Error("Supabase insertLateGuess returned no row");
+      return data;
+    },
+
+    async playerLateGuesses(playerId, questionIds) {
+      if (questionIds.length === 0) return [];
+      const { data, error } = await db
+        .from("late_guesses")
+        .select("*")
+        .eq("player_id", playerId)
+        .in("question_id", [...questionIds]);
+      if (error) fail("playerLateGuesses", error);
+      return data ?? [];
+    },
+
+    async allPlayerLateGuesses(playerId) {
+      return fetchAll("allPlayerLateGuesses", (from, to) =>
+        db.from("late_guesses").select("*").eq("player_id", playerId).order("id").range(from, to),
+      );
     },
 
     async accountByAuthUser(authUserId) {
