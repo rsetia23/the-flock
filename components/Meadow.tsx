@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { axisTicks, formatCompact, formatNumber, logPosition, viewWindow, type Histogram } from "@/lib/game";
+import { axisTicks, formatCompact, formatNumber, groupMarkers, logPosition, viewWindow, type Histogram } from "@/lib/game";
 import { Flag } from "./Chrome";
 import { Sheep } from "./Sheep";
 
@@ -12,8 +12,15 @@ interface Props {
   actual?: number;
   unit: string;
   perfect: boolean;
+  /** Friends who answered this question too (#12). */
+  friends?: readonly { name: string; guess: number }[];
   className?: string;
 }
+
+/** Friends' wool: lavender, apart from you (orange), the flock (cream) and the tiers. */
+export const FRIEND_COLOR = "#B9A6E8";
+/** Friends closer than this (% of the width) share one sheep and one label. */
+const FRIEND_GAP = 14;
 
 const MAX_STACK = 6;
 // Each stacked sheep rises by --step (set on the panel, larger on wide screens).
@@ -73,7 +80,7 @@ function Marker({
   );
 }
 
-export function Meadow({ histogram, median, guess, actual, unit, perfect, className }: Props) {
+export function Meadow({ histogram, median, guess, actual, unit, perfect, friends = [], className }: Props) {
   // The window adapts so your guess, the real answer and most of the crowd all fit.
   const { lo, hi, columns: counts } = viewWindow(histogram, [guess, actual, median].filter((v): v is number => v !== undefined));
   const buckets = counts.length;
@@ -92,13 +99,19 @@ export function Meadow({ histogram, median, guess, actual, unit, perfect, classN
   const you = guess === undefined ? null : place(guess, lo, hi);
   const flockAt = place(median, lo, hi);
   const real = actual === undefined ? null : place(actual, lo, hi);
+  const friendGroups = groupMarkers(
+    friends.map((f) => ({ ...f, ...place(f.guess, lo, hi) })),
+    FRIEND_GAP,
+  );
+  const friendsLabel =
+    friends.length === 0 ? "" : `, friends: ${friends.map((f) => `${f.name} ${formatNumber(f.guess)}`).join(", ")}`;
 
   return (
     <div className={className}>
     <figure
       className="relative h-[250px] overflow-hidden [--step:8px] md:h-[310px] md:[--step:12px] rounded-[22px] border-[2.5px] border-ink bg-panel"
       role="img"
-      aria-label={`${formatNumber(total)} guesses on a log scale from ${formatNumber(lo)} to ${formatNumber(hi)} ${unit}. Flock median ${formatNumber(median)}${guess === undefined ? "" : `, your guess ${formatNumber(guess)}`}${actual === undefined ? "" : `, real answer ${formatNumber(actual)}`}.`}
+      aria-label={`${formatNumber(total)} guesses on a log scale from ${formatNumber(lo)} to ${formatNumber(hi)} ${unit}. Flock median ${formatNumber(median)}${guess === undefined ? "" : `, your guess ${formatNumber(guess)}`}${actual === undefined ? "" : `, real answer ${formatNumber(actual)}`}${friendsLabel}.`}
     >
       {/* ground */}
       <div className="absolute inset-x-0 bottom-0 h-[54px] border-t-[2.5px] border-ink bg-meadow ground-top" />
@@ -122,6 +135,31 @@ export function Meadow({ histogram, median, guess, actual, unit, perfect, classN
           {you.off === "right" && <span className="font-display text-sm font-bold">›</span>}
         </div>
       </Marker>}
+
+      {/* friends, below you; close guesses share a sheep */}
+      {friendGroups.map((g, i) => {
+        const [first, ...rest] = g.members;
+        const off = g.members.every((m) => m.off === "left") ? "left" : g.members.every((m) => m.off === "right") ? "right" : null;
+        return (
+          <div key={first.name + i} aria-hidden>
+            <div
+              className="animate-pop absolute z-10 top-[122px] flex -translate-x-1/2 items-center gap-0.5 md:top-[128px]"
+              style={at(g.pct, { "--d": `${DROP_MS + 600 + i * 80}ms` } as CSSProperties)}
+            >
+              {off === "left" && <span className="font-display text-xs font-bold">‹</span>}
+              <Sheep size={24} color={FRIEND_COLOR} flip={i % 2 === 1} />
+              {off === "right" && <span className="font-display text-xs font-bold">›</span>}
+            </div>
+            <span
+              className="animate-pop absolute z-10 top-[143px] max-w-[6.5rem] -translate-x-1/2 truncate rounded-full border-2 border-ink bg-card px-1.5 font-display text-[11px] font-semibold leading-4 md:top-[150px]"
+              style={at(Math.min(86, Math.max(14, g.pct)), { "--d": `${DROP_MS + 600 + i * 80}ms` } as CSSProperties)}
+            >
+              {first.name}
+              {rest.length > 0 && ` +${rest.length}`}
+            </span>
+          </div>
+        );
+      })}
 
       {/* the crowd */}
       {flock.map(({ col, row }) => (

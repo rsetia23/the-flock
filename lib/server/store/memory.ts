@@ -3,6 +3,7 @@ import demoDays from "@/supabase/demo-questions.json";
 import {
   LAUNCH_DATE,
   daysBetween,
+  friendPair,
   playerDays,
   robustMedian,
   scoreGuess,
@@ -53,6 +54,8 @@ interface MemoryState {
   dayStats: Map<GameDate, DayStats>;
   dailyResults: Map<string, DailyResult>;
   accounts: Map<string, Account>;
+  /** "<smaller id>|<larger id>", like the friendships table. */
+  friendships: Set<string>;
   suggestions: Suggestion[];
 }
 
@@ -66,13 +69,16 @@ const state: MemoryState = (globalState.__medianMemory ??= {
   dayStats: new Map(),
   dailyResults: new Map(),
   accounts: new Map(),
+  friendships: new Set(),
   suggestions: [],
 });
 // A dev server that kept its state across a reload of this file.
 state.accounts ??= new Map();
+state.friendships ??= new Set();
 state.suggestions ??= [];
 
 const resultKey = (playerId: string, date: GameDate) => `${playerId}|${date}`;
+const pairKey = (a: string, b: string) => friendPair(a, b).join("|");
 
 const seedDate = (days: ScheduledQuestion[][], date: GameDate, crowd: number) => {
   if (state.seededDates.has(date)) return;
@@ -273,13 +279,63 @@ export const createMemoryStore = (days: ScheduledQuestion[][] = demoDays, crowd 
   async createAccount({ auth_user_id, player_id }) {
     const taken = [...state.accounts.values()].some((x) => x.auth_user_id === auth_user_id || x.player_id === player_id);
     if (taken) return "taken";
-    const row: Account = { id: crypto.randomUUID(), auth_user_id, player_id, display_name: null, created_at: new Date().toISOString() };
+    const row: Account = { id: crypto.randomUUID(), auth_user_id, player_id, display_name: null, invite_code: null, created_at: new Date().toISOString() };
     state.accounts.set(row.id, row);
     return { ...row };
   },
 
   async deleteAccount(id) {
     state.accounts.delete(id);
+    // Like the database's on delete cascade.
+    for (const key of state.friendships) if (key.split("|").includes(id)) state.friendships.delete(key);
+  },
+
+  async accountsByIds(ids) {
+    return ids.flatMap((id) => {
+      const a = state.accounts.get(id);
+      return a ? [{ ...a }] : [];
+    });
+  },
+
+  async accountByInviteCode(code) {
+    const a = [...state.accounts.values()].find((x) => x.invite_code === code);
+    return a ? { ...a } : null;
+  },
+
+  async setDisplayName(accountId, name) {
+    const a = state.accounts.get(accountId);
+    if (a) a.display_name = name;
+  },
+
+  async setInviteCode(accountId, code, previous) {
+    const a = state.accounts.get(accountId);
+    if (!a || a.invite_code !== previous) return false;
+    if ([...state.accounts.values()].some((x) => x.invite_code === code)) return false;
+    a.invite_code = code;
+    return true;
+  },
+
+  async friendIds(accountId) {
+    return [...state.friendships].flatMap((key) => {
+      const [a, b] = key.split("|");
+      return a === accountId ? [b] : b === accountId ? [a] : [];
+    });
+  },
+
+  async addFriendship(a, b) {
+    if (a === b) throw new Error("addFriendship: an account can't befriend itself");
+    if (!state.accounts.has(a) || !state.accounts.has(b)) throw new Error("addFriendship: no such account");
+    state.friendships.add(pairKey(a, b));
+  },
+
+  async removeFriendship(a, b) {
+    state.friendships.delete(pairKey(a, b));
+  },
+
+  async guessesForPlayers(playerIds, questionIds) {
+    const players = new Set(playerIds);
+    const questions = new Set(questionIds);
+    return guessesWhere((g) => players.has(g.player_id) && questions.has(g.question_id)).map((g) => ({ ...g }));
   },
 
   async insertSuggestion({ player_id, text, created_at }) {

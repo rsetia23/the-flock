@@ -56,8 +56,10 @@ export interface Account {
   /** Supabase auth.users id. The email lives there and isn't copied. */
   auth_user_id: string;
   player_id: string;
-  /** For friends groups later. */
+  /** Shown only to friends (#12). Set before inviting or joining anyone. */
   display_name: string | null;
+  /** This account's invite link is /friends/join/<invite_code>. Made on first use, replaced on reset. */
+  invite_code: string | null;
   created_at: string;
 }
 
@@ -122,6 +124,23 @@ export interface Store {
    * planMerge). Throws, changing nothing, if the plan no longer fits the data.
    */
   mergePlayerDays(fromPlayer: string, toPlayer: string, plan: MergePlan): Promise<void>;
+
+  accountsByIds(ids: readonly string[]): Promise<Account[]>;
+  accountByInviteCode(code: string): Promise<Account | null>;
+  setDisplayName(accountId: string, name: string): Promise<void>;
+  /**
+   * Set the invite code only if it is still `previous` (null: not made yet), so
+   * two tabs opening the friends page at once agree on one link. False if it
+   * had changed, or the new code is already someone else's.
+   */
+  setInviteCode(accountId: string, code: string, previous: string | null): Promise<boolean>;
+  /** Account ids of this account's friends, both directions. */
+  friendIds(accountId: string): Promise<string[]>;
+  /** Make two accounts friends. Already friends is fine. */
+  addFriendship(a: string, b: string): Promise<void>;
+  removeFriendship(a: string, b: string): Promise<void>;
+  /** Guesses by any of these players on any of these questions. */
+  guessesForPlayers(playerIds: readonly string[], questionIds: readonly string[]): Promise<Guess[]>;
 
   insertSuggestion(suggestion: Omit<Suggestion, "id">): Promise<Suggestion>;
   /** How many suggestions this player has sent at or after `since`. */

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "What The Flock stores about you, and what it doesn't.",
 };
 
-const UPDATED = "December 17, 2026";
+const UPDATED = "December 30, 2026";
 const CONTACT = "support@playtheflock.com";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -41,7 +41,8 @@ export default function PrivacyPage() {
           <p>
             You can play The Flock without an account. Unless you choose to sign in with Google, we don&apos;t know your
             name or email, and there are no ads, analytics or trackers. Your browser gets a random id so the game can remember your guesses, scores and
-            streak. That id isn&apos;t linked to who you are. We don&apos;t sell or rent anything we hold.
+            streak. That id isn&apos;t linked to who you are. If you sign in, you can also add friends: they see the name
+            you pick and your guesses, and no one else does. We don&apos;t sell or rent anything we hold.
           </p>
         </Section>
 
@@ -85,16 +86,17 @@ export default function PrivacyPage() {
           </ul>
           <p>
             Other players only ever see the crowd as a whole: the flock&apos;s median, the spread of guesses and the
-            spread of scores. Your id and your individual guesses are never shown to anyone. A result you share only
-            contains what&apos;s in the share text.
+            spread of scores. Your id is never shown to anyone, and your individual guesses are shown only to friends
+            you add yourself (below). A result you share only contains what&apos;s in the share text.
           </p>
         </Section>
 
         <Section title="Signing in with Google (optional)">
           <p>
             Signing in keeps your streak and history on any device. If you do, we store your Google account&apos;s
-            email address and an account id, linked to your random player id. That&apos;s all: we don&apos;t get your
-            Google password, contacts or anything else from your Google account.
+            email address and an account id, linked to your random player id, plus a name and your friends if you use
+            friends (below). That&apos;s all: we don&apos;t get your Google password, contacts or anything else from
+            your Google account.
           </p>
           <ul className={list}>
             <li>Your email is never shown to other players, and we never send marketing email.</li>
@@ -104,8 +106,31 @@ export default function PrivacyPage() {
             </li>
             <li>Signing out gives this browser a new random id. Your days stay with your account.</li>
             <li>
-              <strong>Deleting your account</strong> (on the history page) removes your email and the account. Your
-              days stay on that device as an anonymous player&apos;s, the same as for anyone who never signed in.
+              <strong>Deleting your account</strong> (on the history page) removes your email, the account, your name
+              for friends and all your friendships. Your days stay on that device as an anonymous player&apos;s, the same as for anyone who never signed in.
+            </li>
+          </ul>
+        </Section>
+
+        <Section title="Friends (optional)">
+          <p>
+            If you&apos;re signed in, you can add friends by sending them your invite link. Anyone who opens it and
+            signs in becomes your friend. There&apos;s no search by name or email, so no one can look you up or find out
+            that you play.
+          </p>
+          <ul className={list}>
+            <li>
+              To use friends, you pick a name. We store it with your account, and only your friends see it. Your email
+              is never shown to them.
+            </li>
+            <li>
+              Your friends see your guess on a question once they&apos;ve answered it themselves, and your daily total
+              once they&apos;ve finished that day. You see the same of theirs.
+            </li>
+            <li>
+              We store who is friends with whom, and your invite link&apos;s random code. Resetting your link makes the
+              old one stop working. Removing a friend removes the friendship for both of you, and deleting your account
+              removes all your friendships and your name.
             </li>
           </ul>
         </Section>
@@ -113,7 +138,8 @@ export default function PrivacyPage() {
         <Section title="IP addresses">
           <p>
             To stop scripted flooding, the game counts recent guesses per IP address for about a minute, and recent
-            question suggestions per IP address for about an hour. Those counts are kept only in memory and are never
+            question suggestions per IP address for about an hour, and recent invite link visits per IP address for about
+            ten minutes. Those counts are kept only in memory and are never
             saved. Our hosting provider keeps standard request logs, which include IP
             addresses, for a limited time.
           </p>
@@ -137,7 +163,8 @@ export default function PrivacyPage() {
 
         <Section title="Removing your data">
           <p>
-            If you&apos;ve signed in, delete your account on the history page, or email us. Without an account, clearing
+            If you&apos;ve signed in, delete your account on the history page, or email us. That also takes you off
+            your friends&apos; lists. Without an account, clearing
             this site&apos;s cookies removes the link between your browser and your past days. What stays on
             the server is then a set of guesses under a random id that no one can connect to you, including us: since
             we don&apos;t know who you are, we have no way to look up your days from an email.

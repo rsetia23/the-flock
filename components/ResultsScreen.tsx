@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { ResultsResponse } from "@/lib/api-types";
 import { EARLY_SHEEP_THRESHOLD, formatNumber, tierById } from "@/lib/game";
 import { GoogleSignIn, useAccount } from "./AccountCard";
+import { FriendsBoard } from "./FriendsBoard";
 import { ScoreHill } from "./ScoreHill";
 import { Sheep } from "./Sheep";
 import { TierBadge } from "./TierBadge";
@@ -90,7 +91,8 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
         </pre>
       </section>
 
-      <ol className="sticker divide-y-2 divide-ink/10 px-3 py-1 md:col-start-2 md:row-span-3 md:row-start-1 md:px-4 md:py-2">
+      <div className="flex flex-col gap-4 md:col-start-2 md:row-span-3 md:row-start-1 md:gap-5">
+      <ol className="sticker divide-y-2 divide-ink/10 px-3 py-1 md:px-4 md:py-2">
         {results.questions.map((q) => {
           const tier = tierById(q.tier);
           return (
@@ -115,7 +117,8 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
           );
         })}
       </ol>
-
+      {results.friends && <FriendsBoard board={results.friends} maxTotal={results.maxTotal} locked={results.locked} />}
+      </div>
 
       <div className="flex flex-col items-center gap-2 text-center text-muted md:col-start-1 md:row-start-3">
         <p>
@@ -126,7 +129,7 @@ export function ResultsScreen({ results }: { results: ResultsResponse }) {
         </Link>
         {account && !account.signedIn && (
           <div className="mt-2 flex flex-col items-center gap-2">
-            <p className="text-sm">Keep your streak on any device:</p>
+            <p className="text-sm">Keep your streak on any device and play with friends:</p>
             <GoogleSignIn label="Save your streak with Google" />
           </div>
         )}

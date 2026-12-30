@@ -19,6 +19,7 @@ import {
   percentBelow,
   playerDays,
   puzzleNumber,
+  rankBoard,
   scoreGuess,
   finalShareText,
   shareText,
@@ -32,6 +33,7 @@ import {
 } from "@/lib/game";
 import type {
   ApiError,
+  FriendsBoard,
   HistoryDay,
   HistoryResponse,
   PastDayResponse,
@@ -40,6 +42,7 @@ import type {
   TodayResponse,
   YesterdayRecap,
 } from "@/lib/api-types";
+import { circleOf, friendGuesses, type FriendGuessRow } from "./friends";
 import type { DailyResult, DayStats, Guess, Question, QuestionStats, Store } from "./store";
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; status: number; error: ApiError };
@@ -161,7 +164,22 @@ const refreshDailyResult = async (store: Store, playerId: string, questions: rea
   ]);
 };
 
-const buildReveal = (question: Question, guess: Guess, stats: QuestionStats): RevealResponse => {
+/**
+ * Friends' guesses on questions this player has answered (#12). Pass only
+ * answered questions. A nice-to-have: if it fails, the reveal still loads.
+ */
+const friendsOn = (store: Store, playerId: string, answeredIds: readonly string[]) =>
+  friendGuesses(store, playerId, answeredIds).catch((e: unknown) => {
+    console.error("[flock] friends' guesses failed", e);
+    return new Map<string, FriendGuessRow[]>();
+  });
+
+const buildReveal = (
+  question: Question,
+  guess: Guess,
+  stats: QuestionStats,
+  friends: readonly FriendGuessRow[] = [],
+): RevealResponse => {
   const score = scoreOf(guess, stats);
   const early = stats.guess_count < EARLY_SHEEP_THRESHOLD;
   return {
@@ -180,6 +198,7 @@ const buildReveal = (question: Question, guess: Guess, stats: QuestionStats): Re
     early,
     provisional: !stats.final,
     voided: question.voided,
+    friends: friends.map((f) => ({ name: f.name, guess: f.guess.value, score: scoreOf(f.guess, stats) })),
   };
 };
 
@@ -289,9 +308,12 @@ export const submitGuess = async (
   await store.setProvisionalScore(inserted.id, provisional);
 
   const questions = await store.questionsForDate(question.game_date);
-  await refreshDailyResult(store, playerId, questions);
+  const [friends] = await Promise.all([
+    friendsOn(store, playerId, [question.id]),
+    refreshDailyResult(store, playerId, questions),
+  ]);
 
-  return ok(buildReveal(question, { ...inserted, provisional_score: provisional }, stats));
+  return ok(buildReveal(question, { ...inserted, provisional_score: provisional }, stats, friends.get(question.id)));
 };
 
 export const getReveal = async (
@@ -305,9 +327,12 @@ export const getReveal = async (
   const [guess] = await store.playerGuesses(playerId, [question.id]);
   // Crowd data and the answer only for questions this player has answered.
   if (!guess) return NOT_FOUND();
-  const stats = await liveQuestionStats(store, question, now);
+  const [stats, friends] = await Promise.all([
+    liveQuestionStats(store, question, now),
+    friendsOn(store, playerId, [question.id]),
+  ]);
   if (!stats) return NOT_FOUND();
-  return ok(buildReveal(question, guess, stats));
+  return ok(buildReveal(question, guess, stats, friends.get(question.id)));
 };
 
 /** The player's current streak, counted the same way as on the results screen. */
@@ -390,12 +415,14 @@ export const getPastDay = async (
   const [questions, [day]] = await Promise.all([store.questionsForDate(date), store.dayStatsFor([date])]);
   const guesses = await store.playerGuesses(playerId, questions.map((q) => q.id));
   const byQuestion = new Map(guesses.map((g) => [g.question_id, g]));
+  // Only the questions this player answered that day.
+  const friends = await friendsOn(store, playerId, guesses.map((g) => g.question_id));
   const reveals: RevealResponse[] = [];
   const unanswered: number[] = [];
   for (const q of questions) {
     const guess = byQuestion.get(q.id);
     const stats = guess ? await liveQuestionStats(store, q, now) : null;
-    if (guess && stats) reveals.push(buildReveal(q, guess, stats));
+    if (guess && stats) reveals.push(buildReveal(q, guess, stats, friends.get(q.id)));
     else unanswered.push(q.position);
   }
   const i = played.indexOf(date);
@@ -459,9 +486,10 @@ export const getResults = async (
   const locked = guesses.every((g) => g.final_score !== null);
   const early = stats.some((st) => (st?.guess_count ?? 0) < EARLY_SHEEP_THRESHOLD);
 
-  const [day, history] = await Promise.all([
+  const [day, history, friends] = await Promise.all([
     liveDayStats(store, date, questions.length, now),
     store.playerDailyResults(playerId),
+    friendsBoard(store, playerId, questions, stats, total),
   ]);
   const completed = history.filter((r) => r.answered >= QUESTIONS_PER_DAY).map((r) => r.game_date);
   const showTop = !early && day.player_count >= EARLY_SHEEP_THRESHOLD;
@@ -492,7 +520,46 @@ export const getResults = async (
       teaser: teaserPrompt(rows),
     }),
     nextPuzzleAt: nextGameDayStart(now).toISOString(),
+    friends,
   });
+};
+
+/**
+ * Today's friends leaderboard, for someone who has finished the day (the
+ * results screen only loads then). Friends' totals use the same live medians
+ * as yours, so everyone is scored alike until midnight locks it. Null when
+ * signed out, or if it couldn't be read: the results still load.
+ */
+const friendsBoard = async (
+  store: Store,
+  playerId: string,
+  questions: readonly Question[],
+  stats: readonly (QuestionStats | null)[],
+  myTotal: number,
+): Promise<FriendsBoard | null> => {
+  try {
+    const circle = await circleOf(store, playerId);
+    if (!circle) return null;
+    const statsById = new Map(questions.map((q, i) => [q.id, stats[i]]));
+    const names = new Map(circle.friends.map((f) => [f.player_id, f.display_name ?? "A friend"]));
+    const guesses = await store.guessesForPlayers([...names.keys()], questions.map((q) => q.id));
+    const voided = new Set(questions.filter((q) => q.voided).map((q) => q.id));
+    const days = playerDays(
+      guesses.map((g) => ({ ...g, score: scoreOf(g, statsById.get(g.question_id) ?? null) })),
+      voided,
+    );
+    const rows = rankBoard(
+      [
+        { name: "You", you: true, total: myTotal, answered: questions.length },
+        ...days.map((d) => ({ name: names.get(d.player_id) ?? "A friend", you: false, total: d.total, answered: d.answered })),
+      ],
+      questions.length,
+    );
+    return { rows, friendCount: circle.friends.length };
+  } catch (e) {
+    console.error("[flock] friends leaderboard failed", e);
+    return null;
+  }
 };
 
 // ---------------------------------------------------------------- end of day

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { AccountResponse } from "@/lib/api-types";
 
@@ -54,7 +55,22 @@ function useSignInResult(): [string | null, () => void] {
   return [result, () => setResult(null)];
 }
 
-const post = (path: string, body?: unknown) =>
+/** What happened on the way back from Google, for pages other than the history page. */
+export function SignInNotice() {
+  const [result] = useSignInResult();
+  const message = result ? SIGN_IN_RESULTS[result] : undefined;
+  if (!message) return null;
+  return (
+    <p
+      role="status"
+      className={`rounded-2xl border-[2.5px] border-ink px-4 py-3 font-semibold ${message.good ? "bg-grass-light text-[#23301F]" : "bg-card"}`}
+    >
+      {message.text}
+    </p>
+  );
+}
+
+export const post = (path: string, body?: unknown) =>
   fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -164,6 +180,9 @@ export function AccountCard({ streak }: { streak: number | null }) {
           </p>
           {!confirmDelete ? (
             <div className="flex gap-3 text-sm">
+              <Link href="/friends" className="font-semibold underline underline-offset-4">
+                Friends
+              </Link>
               <button type="button" disabled={busy} onClick={() => void signOut()} className="font-semibold underline underline-offset-4">
                 Sign out
               </button>
